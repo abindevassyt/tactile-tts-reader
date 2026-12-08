@@ -13,12 +13,10 @@ import { useTtsPlayer } from "@/hooks/useTtsPlayer";
 import { ambientEngine } from "@/lib/ambientAudio";
 import {
   exportDocumentAudioFile,
-  fetchSampleDocument,
   fetchVoices,
   importPhoneticsFile,
   ingestDocumentUrl,
   ingestRawText,
-  LOCAL_FALLBACK_SAMPLE,
   requestAiAssist,
   uploadDocumentWithProgress,
 } from "@/lib/api";
@@ -61,7 +59,7 @@ const DEFAULT_SUBSCENARIO: Record<PersonaMode, SubScenario> = {
 };
 
 export default function ReaderPage() {
-  const [doc, setDoc] = useState<ParsedDocument>(LOCAL_FALLBACK_SAMPLE);
+  const [doc, setDoc] = useState<ParsedDocument | null>(null);
   const [libraryDocs, setLibraryDocs] = useState<ParsedDocument[]>([]);
   const [settings, setSettings] = useState<ReaderSettings>(DEFAULT_SETTINGS);
   const [rules, setRules] = useState<PronunciationRule[]>([]);
@@ -93,18 +91,21 @@ export default function ReaderPage() {
     document.documentElement.setAttribute("data-theme", s.theme);
     setRules(loadPronunciationRules());
 
-    fetchSampleDocument().then((sample) => {
-      setDoc(sample);
-      saveDocumentOffline(sample);
-      setBookmarks(loadBookmarks(sample.metadata.id));
-    });
-
     fetchVoices().then((v) => {
       if (v.length) setVoices(v);
     });
 
     loadOfflineDocuments().then((docs) => {
-      if (docs.length) setLibraryDocs(docs);
+      if (docs.length) {
+        setLibraryDocs(docs);
+        // Load most recent non-sample document if present
+        const userDocs = docs.filter((d) => d.metadata.source_type !== "sample");
+        if (userDocs.length > 0) {
+          const latest = userDocs[userDocs.length - 1];
+          setDoc(latest);
+          setBookmarks(loadBookmarks(latest.metadata.id));
+        }
+      }
     });
 
     loadCustomSoundscapes().then((list) => {
@@ -268,6 +269,7 @@ export default function ReaderPage() {
   };
 
   const handleAskParagraphQuestion = async (question: string) => {
+    if (!doc) return;
     const activeWord = flatWords[activeWordIndex];
     const ch = doc.chapters[activeWord?.chapterIndex ?? 0] || doc.chapters[0];
     const fallbackText = ch ? ch.blocks.map((b) => b.raw_text).join("\n\n") : "";
@@ -288,6 +290,7 @@ export default function ReaderPage() {
   };
 
   const handleSummarizeChapter = async () => {
+    if (!doc) return;
     const activeWord = flatWords[activeWordIndex];
     const ch = doc.chapters[activeWord?.chapterIndex ?? 0] || doc.chapters[0];
     if (!ch) return;
@@ -307,6 +310,7 @@ export default function ReaderPage() {
   };
 
   const handleAddBookmark = (note: string, voiceNoteDataUrl?: string) => {
+    if (!doc) return;
     const w = flatWords[activeWordIndex];
     const bm: AudioBookmark = {
       id: `bm-${Date.now()}`,
@@ -357,6 +361,7 @@ export default function ReaderPage() {
   };
 
   const handleExportAudio = async (format: "mp3" | "m4b") => {
+    if (!doc) return;
     setIsExporting(true);
     try {
       const blob = await exportDocumentAudioFile(
@@ -409,7 +414,7 @@ export default function ReaderPage() {
           <div className="flex items-center gap-2 min-w-0">
             <BookOpen className="w-5 h-5 text-amber-600 shrink-0" aria-hidden="true" />
             <span className="font-bold text-sm sm:text-base truncate">
-              {doc.metadata.title}
+              {doc ? doc.metadata.title : "Tactile Reader"}
             </span>
           </div>
 
@@ -453,36 +458,59 @@ export default function ReaderPage() {
         </div>
       </header>
 
-      {/* 85% Viewport Distraction-Free Reader Canvas */}
-      <ReaderCanvas
-        doc={doc}
-        settings={settings}
-        activeWordIndex={activeWordIndex}
-        flatWords={flatWords}
-        blockActions={blockActions}
-        onChangeBlockAction={(id, action) =>
-          setBlockActions((prev) => ({ ...prev, [id]: action }))
-        }
-        onWordClick={(idx) => seekToWord(idx, true)}
-        onSkipSeconds={skipSeconds}
-        onToggleChrome={() => setChromeVisible((v) => !v)}
-        onExplainBlock={handleExplainBlock}
-        onAskBlock={handleAskBlock}
-        onBookmarkBlock={(cIdx, bIdx, wIdx, snippet) => {
-          const bm: AudioBookmark = {
-            id: `bm-${Date.now()}`,
-            documentId: doc.metadata.id,
-            chapterIndex: cIdx,
-            blockIndex: bIdx,
-            wordIndex: wIdx,
-            note: "Quick Bookmark",
-            createdAt: new Date().toISOString(),
-            snippet,
-          };
-          setBookmarks(saveBookmark(bm));
-          setStudyOpen(true);
-        }}
-      />
+      {/* 85% Viewport Distraction-Free Reader Canvas (or Clean Import Hub when empty) */}
+      {doc ? (
+        <ReaderCanvas
+          doc={doc}
+          settings={settings}
+          activeWordIndex={activeWordIndex}
+          flatWords={flatWords}
+          blockActions={blockActions}
+          onChangeBlockAction={(id, action) =>
+            setBlockActions((prev) => ({ ...prev, [id]: action }))
+          }
+          onWordClick={(idx) => seekToWord(idx, true)}
+          onSkipSeconds={skipSeconds}
+          onToggleChrome={() => setChromeVisible((v) => !v)}
+          onExplainBlock={handleExplainBlock}
+          onAskBlock={handleAskBlock}
+          onBookmarkBlock={(cIdx, bIdx, wIdx, snippet) => {
+            const bm: AudioBookmark = {
+              id: `bm-${Date.now()}`,
+              documentId: doc.metadata.id,
+              chapterIndex: cIdx,
+              blockIndex: bIdx,
+              wordIndex: wIdx,
+              note: "Quick Bookmark",
+              createdAt: new Date().toISOString(),
+              snippet,
+            };
+            setBookmarks(saveBookmark(bm));
+            setStudyOpen(true);
+          }}
+        />
+      ) : (
+        <main className="mx-auto flex min-h-[85vh] max-w-xl flex-col items-center justify-center px-6 pt-20 pb-36 text-center">
+          <div className="mb-5 flex h-16 w-16 items-center justify-center rounded-3xl bg-amber-600/15 text-amber-600">
+            <BookOpen className="h-8 w-8" />
+          </div>
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
+            Open a Document to Begin
+          </h1>
+          <p className="mt-2 text-sm opacity-75">
+            Import a PDF, Word (.docx), EPUB, Markdown, TXT file, web article URL, or paste text directly.
+          </p>
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => setIngestOpen(true)}
+              className="min-h-[48px] px-6 rounded-full bg-amber-600 text-white font-semibold text-sm inline-flex items-center gap-2 shadow-lg"
+            >
+              <FolderPlus className="w-4 h-4" /> Import Document or Paste Text
+            </button>
+          </div>
+        </main>
+      )}
 
       {/* Persistent Floating Dynamic Pill Player with Dual-Layer Progress Bar */}
       <DynamicPillPlayer
@@ -555,7 +583,7 @@ export default function ReaderPage() {
           seekToWord(bm.wordIndex, true);
           setStudyOpen(false);
         }}
-        onDeleteBookmark={(id) => setBookmarks(deleteBookmark(id, doc.metadata.id))}
+        onDeleteBookmark={(id) => doc && setBookmarks(deleteBookmark(id, doc.metadata.id))}
       />
 
       <IngestModal

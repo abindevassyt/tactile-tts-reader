@@ -15,6 +15,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { BUILTIN_SOUNDSCAPES } from "@/lib/ambientAudio";
+import { getApiBase, setCustomApiBase } from "@/lib/api";
 import {
   CustomSoundscape,
   FontChoice,
@@ -104,6 +105,7 @@ export function SettingsDrawer({
   const [customSoundName, setCustomSoundName] = useState("");
   const [phoneticImportStatus, setPhoneticImportStatus] = useState("");
   const [importingPhonetics, setImportingPhonetics] = useState(false);
+  const [backendUrl, setBackendUrl] = useState(() => getApiBase());
   const touchStartY = useRef<number | null>(null);
 
   if (!open) return null;
@@ -569,6 +571,30 @@ export function SettingsDrawer({
                 >
                   <Download className="w-4 h-4" />
                   Export .M4B (Chapters)
+                </button>
+              </div>
+            </div>
+
+            {/* Optional Remote Backend URL for Mobile */}
+            <div className="rounded-2xl border p-4 space-y-2" style={{ borderColor: "var(--surface-border)" }}>
+              <p className="font-semibold text-sm">Backend Server URL (Optional)</p>
+              <p className="text-xs opacity-70">
+                Leave default for on-device playback &amp; parsing, or enter your LAN/Cloud FastAPI URL (e.g. http://192.168.1.10:8010).
+              </p>
+              <div className="flex gap-2">
+                <input
+                  type="url"
+                  value={backendUrl}
+                  onChange={(e) => setBackendUrl(e.target.value)}
+                  className="min-h-[44px] flex-1 rounded-xl border px-3 text-xs bg-transparent"
+                  style={{ borderColor: "var(--surface-border)" }}
+                />
+                <button
+                  type="button"
+                  onClick={() => setCustomApiBase(backendUrl)}
+                  className="min-h-[44px] px-4 rounded-xl bg-amber-600 text-white text-xs font-semibold"
+                >
+                  Save
                 </button>
               </div>
             </div>

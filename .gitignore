@@ -15,6 +15,13 @@ frontend/out/
 frontend/.env.local
 frontend/tsconfig.tsbuildinfo
 
+# Android / Capacitor build artifacts
+frontend/android/.gradle/
+frontend/android/build/
+frontend/android/app/build/
+frontend/android/captures/
+frontend/android/local.properties
+
 # OS / IDE
 .DS_Store
 Thumbs.db

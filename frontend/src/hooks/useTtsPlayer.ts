@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { API_BASE } from "@/lib/api";
+import { Capacitor } from "@capacitor/core";
+import { getApiBase } from "@/lib/api";
 import { ambientEngine } from "@/lib/ambientAudio";
 import {
   cacheAudioSegment,
@@ -206,6 +207,11 @@ export function useTtsPlayer(
       if (typeof window !== "undefined" && "speechSynthesis" in window) {
         window.speechSynthesis.cancel();
       }
+      if (typeof window !== "undefined" && Capacitor.isNativePlatform()) {
+        import("@capacitor-community/text-to-speech")
+          .then(({ TextToSpeech }) => TextToSpeech.stop())
+          .catch(() => {});
+      }
       setCoordinatorState(nextState);
     },
     [setCoordinatorState]
@@ -219,15 +225,58 @@ export function useTtsPlayer(
       token: number,
       onComplete: () => void
     ) => {
+      const processed = applyRulesClient(text, pronunciationRules);
+      const rate = Math.min(3.5, Math.max(0.5, speedRef.current));
+      const pitch = persona === "storytelling" ? 1.05 : persona === "friendly" ? 1.02 : 1.0;
+
+      // Native Android / iOS Capacitor TTS Engine (fixes WebView silent speechSynthesis)
+      if (typeof window !== "undefined" && Capacitor.isNativePlatform()) {
+        const estTotalMs = Math.max(400, (wordCount * 340) / rate);
+        const startedAt = performance.now();
+        const tick = () => {
+          if (sessionTokenRef.current !== token || stateRef.current !== "PLAYING") return;
+          const elapsed = performance.now() - startedAt;
+          const ratio = Math.min(0.99, elapsed / estTotalMs);
+          setActiveWordIndex(startWordIdx + Math.floor(ratio * wordCount));
+          rafRef.current = requestAnimationFrame(tick);
+        };
+        rafRef.current = requestAnimationFrame(tick);
+
+        import("@capacitor-community/text-to-speech")
+          .then(({ TextToSpeech }) =>
+            TextToSpeech.speak({
+              text: processed,
+              lang: "en-US",
+              rate,
+              pitch,
+              volume: 1.0,
+              category: "ambient",
+            })
+          )
+          .then(() => {
+            if (rafRef.current) cancelAnimationFrame(rafRef.current);
+            if (sessionTokenRef.current === token && stateRef.current === "PLAYING") onComplete();
+          })
+          .catch(() => {
+            // If native TTS engine is missing on this device, keep smooth timed karaoke pacing
+            setStatusMessage("Visual pacing (no TTS engine installed on device)");
+            const remainingMs = Math.max(250, estTotalMs - (performance.now() - startedAt));
+            setTimeout(() => {
+              if (rafRef.current) cancelAnimationFrame(rafRef.current);
+              if (sessionTokenRef.current === token && stateRef.current === "PLAYING") onComplete();
+            }, remainingMs);
+          });
+        return;
+      }
+
       if (typeof window === "undefined" || !("speechSynthesis" in window)) {
         onComplete();
         return;
       }
       window.speechSynthesis.cancel();
-      const processed = applyRulesClient(text, pronunciationRules);
       const utter = new SpeechSynthesisUtterance(processed);
-      utter.rate = Math.min(3.5, Math.max(0.5, speedRef.current));
-      utter.pitch = persona === "storytelling" ? 1.05 : persona === "friendly" ? 1.02 : 1.0;
+      utter.rate = rate;
+      utter.pitch = pitch;
 
       const voices = window.speechSynthesis.getVoices();
       if (voices.length > 0) {
@@ -415,7 +464,10 @@ export function useTtsPlayer(
         if (!chunks) {
           setCoordinatorState("BUFFERING");
           abortRef.current = new AbortController();
-          const res = await fetch(`${API_BASE}/api/tts/stream`, {
+          const timeoutId = setTimeout(() => abortRef.current?.abort(), 3500);
+          let res: Response;
+          try {
+            res = await fetch(`${getApiBase()}/api/tts/stream`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             signal: abortRef.current.signal,
@@ -444,6 +496,9 @@ export function useTtsPlayer(
               ),
             }),
           });
+          } finally {
+            clearTimeout(timeoutId);
+          }
 
           if (!res.ok || !res.body) throw new Error("Stream unavailable");
 
