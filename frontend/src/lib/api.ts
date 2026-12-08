@@ -252,6 +252,22 @@ export async function previewVoice(voiceId: string): Promise<Blob> {
   return await res.blob();
 }
 
+export async function importPhoneticsFile(
+  file: File
+): Promise<{ pattern: string; replacement: string; is_regex: boolean; case_sensitive: boolean }[]> {
+  const form = new FormData();
+  form.append("file", file);
+  const res = await fetch(`${API_BASE}/api/tts/import-phonetics`, {
+    method: "POST",
+    body: form,
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: "Phonetic file import failed" }));
+    throw new Error(err.detail || "Phonetic file import failed");
+  }
+  return await res.json();
+}
+
 export async function requestAiAssist(
   action: "summarize_chapter" | "explain_simply" | "summarize_table_or_code" | "qa",
   text: string,

@@ -95,3 +95,29 @@ def test_tts_stream_scenarios_and_smart_skip():
     lines = [json.loads(l) for l in res.text.strip().splitlines() if l.strip()]
     speakers = [l.get("speaker") for l in lines if l.get("type") in ("audio", "fallback_webspeech")]
     assert "child_girl" in speakers
+
+
+def test_import_phonetics_pdf_and_csv():
+    pdf = fitz.open()
+    page = pdf.new_page()
+    page.insert_text((72, 72), "Word -> Pronunciation\nHermes -> Her-meez\nFastAPI (Fast A P I)\nSQLite: Sequel Light")
+
+    res = client.post(
+        "/api/tts/import-phonetics",
+        files={"file": ("glossary.pdf", pdf.tobytes(), "application/pdf")},
+    )
+    assert res.status_code == 200
+    rules = res.json()
+    patterns = {r["pattern"]: r["replacement"] for r in rules}
+    assert patterns["Hermes"] == "Her-meez"
+    assert patterns["FastAPI"] == "Fast A P I"
+    assert patterns["SQLite"] == "Sequel Light"
+
+    csv_bytes = b"Term,Pronunciation\nNGINX,Engine X\n"
+    res_csv = client.post(
+        "/api/tts/import-phonetics",
+        files={"file": ("terms.csv", csv_bytes, "text/csv")},
+    )
+    assert res_csv.status_code == 200
+    assert res_csv.json()[0]["pattern"] == "NGINX"
+    assert res_csv.json()[0]["replacement"] == "Engine X"

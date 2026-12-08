@@ -1,7 +1,8 @@
 from typing import List
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, File, HTTPException, Response, UploadFile
 from fastapi.responses import StreamingResponse
-from app.models.schemas import TTSStreamRequest, VoicePreviewRequest, VoiceProfile
+from app.models.schemas import PronunciationRule, TTSStreamRequest, VoicePreviewRequest, VoiceProfile
+from app.services.pronunciation import parse_phonetic_rules_from_file
 from app.services.tts_service import stream_tts_ndjson, synthesize_voice_preview
 from app.services.voice_catalog import VOICE_CATALOG
 
@@ -37,3 +38,27 @@ async def stream_tts(req: TTSStreamRequest):
         media_type="application/x-ndjson",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+@router.post("/import-phonetics", response_model=List[PronunciationRule])
+async def import_phonetics_file(file: UploadFile = File(...)):
+    """
+    Parse a .pdf, .docx, .csv, .json, .txt, or .md file containing phonetic/pronunciation
+    rules and return extracted PronunciationRule entries.
+    """
+    filename = file.filename or "phonetics.txt"
+    data = await file.read()
+    if not data:
+        raise HTTPException(status_code=400, detail="Uploaded phonetic file is empty.")
+    try:
+        rules = parse_phonetic_rules_from_file(data, filename)
+        if not rules:
+            raise HTTPException(
+                status_code=422,
+                detail="No phonetic rules found. Use formats like 'Word -> Pronunciation', CSV, JSON, or 'Word (pronunciation)'.",
+            )
+        return rules
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail=f"Failed to extract phonetic rules: {exc}") from exc

@@ -35,6 +35,7 @@ interface SettingsDrawerProps {
   onUpdateSettings: (patch: Partial<ReaderSettings>) => void;
   rules: PronunciationRule[];
   onUpdateRules: (rules: PronunciationRule[]) => void;
+  onImportPhoneticsFile: (file: File) => Promise<number>;
   customSoundscapes: CustomSoundscape[];
   onUploadSoundscape: (name: string, file: File) => Promise<void>;
   onDeleteSoundscape: (id: string) => void;
@@ -88,6 +89,7 @@ export function SettingsDrawer({
   onUpdateSettings,
   rules,
   onUpdateRules,
+  onImportPhoneticsFile,
   customSoundscapes,
   onUploadSoundscape,
   onDeleteSoundscape,
@@ -100,6 +102,8 @@ export function SettingsDrawer({
   const [newPattern, setNewPattern] = useState("");
   const [newReplacement, setNewReplacement] = useState("");
   const [customSoundName, setCustomSoundName] = useState("");
+  const [phoneticImportStatus, setPhoneticImportStatus] = useState("");
+  const [importingPhonetics, setImportingPhonetics] = useState(false);
   const touchStartY = useRef<number | null>(null);
 
   if (!open) return null;
@@ -127,6 +131,22 @@ export function SettingsDrawer({
     await onUploadSoundscape(name, file);
     setCustomSoundName("");
     e.target.value = "";
+  };
+
+  const handlePhoneticFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setImportingPhonetics(true);
+    setPhoneticImportStatus("");
+    try {
+      const addedCount = await onImportPhoneticsFile(file);
+      setPhoneticImportStatus(`Synthesized & added ${addedCount} phonetic rule${addedCount === 1 ? "" : "s"} from ${file.name}.`);
+    } catch (err) {
+      setPhoneticImportStatus(err instanceof Error ? err.message : "Failed to import phonetic file.");
+    } finally {
+      setImportingPhonetics(false);
+      e.target.value = "";
+    }
   };
 
   return (
@@ -590,9 +610,27 @@ export function SettingsDrawer({
 
             {/* Pronunciation Lexicon */}
             <div className="space-y-3">
-              <p className="text-xs opacity-75">
-                Phonetic replacements applied before TTS synthesis.
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs opacity-75">
+                  Phonetic replacements applied before TTS synthesis.
+                </p>
+                <label className="min-h-[40px] px-3 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer hover:bg-amber-500/15 transition" style={{ borderColor: "var(--surface-border)" }}>
+                  <Upload className="w-3.5 h-3.5 text-amber-600" />
+                  {importingPhonetics ? "Synthesizing..." : "Import Phonetics (.PDF, .DOCX, .CSV, .TXT, .JSON)"}
+                  <input
+                    type="file"
+                    accept=".pdf,.docx,.csv,.json,.txt,.md"
+                    onChange={handlePhoneticFileUpload}
+                    disabled={importingPhonetics}
+                    className="sr-only"
+                  />
+                </label>
+              </div>
+              {phoneticImportStatus && (
+                <p className="rounded-xl bg-amber-500/10 border border-amber-500/30 px-3 py-2 text-xs">
+                  {phoneticImportStatus}
+                </p>
+              )}
               <div className="flex flex-col sm:flex-row gap-2">
                 <input
                   type="text"

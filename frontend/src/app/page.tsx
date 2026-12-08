@@ -15,6 +15,7 @@ import {
   exportDocumentAudioFile,
   fetchSampleDocument,
   fetchVoices,
+  importPhoneticsFile,
   ingestDocumentUrl,
   ingestRawText,
   LOCAL_FALLBACK_SAMPLE,
@@ -134,6 +135,31 @@ export default function ReaderPage() {
     setRules(nextRules);
     savePronunciationRules(nextRules);
   }, []);
+
+  const handleImportPhoneticsFile = useCallback(
+    async (file: File): Promise<number> => {
+      const extracted = await importPhoneticsFile(file);
+      const existingPatterns = new Set(rules.map((r) => r.pattern.toLowerCase()));
+      const newOnes: PronunciationRule[] = [];
+      for (const item of extracted) {
+        if (!existingPatterns.has(item.pattern.toLowerCase())) {
+          existingPatterns.add(item.pattern.toLowerCase());
+          newOnes.push({
+            id: `rule-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            pattern: item.pattern,
+            replacement: item.replacement,
+            is_regex: item.is_regex,
+            case_sensitive: item.case_sensitive,
+          });
+        }
+      }
+      if (newOnes.length > 0) {
+        updateRules([...newOnes, ...rules]);
+      }
+      return extracted.length;
+    },
+    [rules, updateRules]
+  );
 
   const {
     playbackState,
@@ -493,6 +519,7 @@ export default function ReaderPage() {
         onUpdateSettings={updateSettings}
         rules={rules}
         onUpdateRules={updateRules}
+        onImportPhoneticsFile={handleImportPhoneticsFile}
         customSoundscapes={customSoundscapes}
         onUploadSoundscape={handleUploadSoundscape}
         onDeleteSoundscape={handleDeleteSoundscape}
