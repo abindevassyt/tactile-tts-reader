@@ -1,6 +1,6 @@
 {
-  "name": "Tactile Reader — Multipurpose TTS Studio",
-  "short_name": "TactileTTS",
+  "name": "FolioWave — Multipurpose TTS Studio",
+  "short_name": "FolioWave",
   "description": "Context-aware Text-to-Speech reader with karaoke highlighting, dyslexia-friendly typography, and offline audio.",
   "start_url": "/",
   "display": "standalone",

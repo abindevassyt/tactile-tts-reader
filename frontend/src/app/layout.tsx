@@ -22,14 +22,14 @@ const merriweather = Merriweather({
 });
 
 export const metadata: Metadata = {
-  title: "Tactile Reader — Multipurpose Text-to-Speech Studio",
+  title: "FolioWave — Multipurpose Text-to-Speech Studio",
   description:
     "Convert PDFs, DOCX, EPUB, and web articles into context-aware neural audio with 60fps karaoke highlighting and WCAG AAA accessibility.",
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "TactileTTS",
+    title: "FolioWave",
   },
 };
 

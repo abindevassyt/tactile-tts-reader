@@ -1,11 +1,13 @@
 ---
 layout: default
-title: Tactile Reader — Multipurpose TTS Studio
+title: FolioWave — Multipurpose TTS Studio
 ---
 
-# Tactile Reader — Multipurpose Text-to-Speech Studio
+<img src="./assets/foliowave-logo.svg" alt="FolioWave Logo" width="76" />
 
-**Tactile Reader** is a full-stack, WCAG AAA accessible, mobile-first PWA that converts PDFs, Word documents (`.docx`), e-books (`.epub`), plain text, Markdown, and web articles into natural, context-aware audio experiences.
+# FolioWave — Where Paper Meets Voice
+
+**FolioWave** is a full-stack, WCAG AAA accessible, mobile-first PWA & Android app that converts PDFs, Word documents (`.docx`), e-books (`.epub`), plain text, Markdown, and web articles into natural, context-aware audio experiences.
 
 [View Source on GitHub](https://github.com/abindevassyt/tactile-tts-reader){: .btn }
 [System Architecture](./architecture){: .btn }

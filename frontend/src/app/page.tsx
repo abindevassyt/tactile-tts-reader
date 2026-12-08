@@ -414,7 +414,7 @@ export default function ReaderPage() {
           <div className="flex items-center gap-2 min-w-0">
             <BookOpen className="w-5 h-5 text-amber-600 shrink-0" aria-hidden="true" />
             <span className="font-bold text-sm sm:text-base truncate">
-              {doc ? doc.metadata.title : "Tactile Reader"}
+              {doc ? doc.metadata.title : "FolioWave"}
             </span>
           </div>
 

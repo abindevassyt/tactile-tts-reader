@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Tactile Reader</string>
-    <string name="title_activity_main">Tactile Reader</string>
+    <string name="app_name">FolioWave</string>
+    <string name="title_activity_main">FolioWave</string>
     <string name="package_name">com.tactilereader.app</string>
     <string name="custom_url_scheme">com.tactilereader.app</string>
 </resources>

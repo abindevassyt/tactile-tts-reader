@@ -1,4 +1,10 @@
-# Tactile Reader — Multipurpose Text-to-Speech (TTS) Studio
+# FolioWave — Multipurpose Text-to-Speech (TTS) Studio
+
+<p align="left">
+  <img src="docs/assets/foliowave-logo.svg" alt="FolioWave Logo" width="84" />
+</p>
+
+> *Where Paper Meets Voice.*
 
 [![Next.js](https://img.shields.io/badge/Next.js-14%20App%20Router-black?logo=next.js)](https://nextjs.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-Python%203.11-009688?logo=fastapi)](https://fastapi.tiangolo.com/)
