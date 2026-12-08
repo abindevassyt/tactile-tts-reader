@@ -1,0 +1,16 @@
+{
+  "name": "Tactile Reader — Multipurpose TTS Studio",
+  "short_name": "TactileTTS",
+  "description": "Context-aware Text-to-Speech reader with karaoke highlighting, dyslexia-friendly typography, and offline audio.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FAF8F5",
+  "theme_color": "#D97706",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

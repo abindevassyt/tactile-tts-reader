@@ -1,0 +1,114 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@font-face {
+  font-family: "OpenDyslexic";
+  src: url("https://cdn.jsdelivr.net/npm/open-dyslexic@1.0.3/woff/OpenDyslexic-Regular.woff") format("woff");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "OpenDyslexic";
+  src: url("https://cdn.jsdelivr.net/npm/open-dyslexic@1.0.3/woff/OpenDyslexic-Bold.woff") format("woff");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --surface-bg: #FAF8F5;
+  --surface-text: #1E1E24;
+  --surface-muted: #5C5C66;
+  --surface-card: #F2EFE9;
+  --surface-border: rgba(30, 30, 36, 0.12);
+  --sentence-tint: rgba(217, 119, 6, 0.10);
+  --playhead-accent: #D97706;
+  --playhead-text: #FFFFFF;
+}
+
+[data-theme="warm-paper"] {
+  --surface-bg: #FAF8F5;
+  --surface-text: #1E1E24;
+  --surface-muted: #5C5C66;
+  --surface-card: #F2EFE9;
+  --surface-border: rgba(30, 30, 36, 0.12);
+  --sentence-tint: rgba(217, 119, 6, 0.10);
+}
+
+[data-theme="pastel-blue"] {
+  --surface-bg: #EEF4F8;
+  --surface-text: #1A242F;
+  --surface-muted: #4D5E70;
+  --surface-card: #E2ECF3;
+  --surface-border: rgba(26, 36, 47, 0.12);
+  --sentence-tint: rgba(217, 119, 6, 0.12);
+}
+
+[data-theme="high-contrast-dark"] {
+  --surface-bg: #121214;
+  --surface-text: #F4F4F6;
+  --surface-muted: #A1A1AA;
+  --surface-card: #1C1C20;
+  --surface-border: rgba(244, 244, 246, 0.14);
+  --sentence-tint: rgba(217, 119, 6, 0.18);
+}
+
+[data-theme="oled-black"] {
+  --surface-bg: #000000;
+  --surface-text: #EAEAEA;
+  --surface-muted: #9E9E9E;
+  --surface-card: #0D0D0E;
+  --surface-border: rgba(234, 234, 234, 0.16);
+  --sentence-tint: rgba(217, 119, 6, 0.20);
+}
+
+html,
+body {
+  background-color: var(--surface-bg);
+  color: var(--surface-text);
+  transition: background-color 0.25s ease, color 0.25s ease;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Tactile Audio Waveform Animation */
+@keyframes wavePulse {
+  0%, 100% {
+    transform: scaleY(0.35);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.audio-wave-bar {
+  animation: wavePulse 0.9s ease-in-out infinite;
+  transform-origin: center;
+}
+
+/* WCAG AAA Focus Ring */
+*:focus-visible {
+  outline: 3px solid #D97706;
+  outline-offset: 2px;
+}
+
+@keyframes bufferShimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.buffer-shimmer {
+  background: linear-gradient(90deg, rgba(217, 119, 6, 0.2) 25%, rgba(217, 119, 6, 0.55) 50%, rgba(217, 119, 6, 0.2) 75%);
+  background-size: 200% 100%;
+  animation: bufferShimmer 1.4s infinite linear;
+}
+
+.safe-bottom {
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+}
