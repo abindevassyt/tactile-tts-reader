@@ -26,7 +26,7 @@ title: Tactile Reader — Multipurpose TTS Studio
 | :--- | :--- |
 | **Document Ingestion** | PyMuPDF (`.pdf`), python-docx (`.docx`), EbookLib (`.epub`), `.txt`, `.md`, Readability URL extraction, SSE `Page X of Y` progress, OCR fallback, cross-page sentence & hyphen merging |
 | **MasterAudioCoordinator** | Unified `IDLE \| BUFFERING \| PLAYING \| PAUSED \| ENDED` state machine, `AbortController` queue flushing, Media Session lock-screen controls, Screen Wake Lock |
-| **Voices & Scenarios** | 10+ voices (Female, Male, Young Boy, Young Girl, Senior) with 3s preview + 12 sub-scenarios (`Two-Host Debate`, `Short Bullets`, `Kids / Bedtime`, `Psychological Thriller`, etc.) |
+| **Voices & Scenarios** | 10+ voices (Female, Male, Young Boy, Young Girl, Senior) with 3s preview, 12 sub-scenarios (`Two-Host Debate`, `Short Bullets`, `Kids / Bedtime`, `Psychological Thriller`), plus `.pdf`/`.docx`/`.csv`/`.json` phonetic rule file import |
 | **Soundscapes & Tools** | 10 procedural loops with `-40%` speech ducking, custom `.mp3`/`.wav`/`.ogg` uploads, 60fps karaoke highlighting, Reading Ruler (`R`), Sleep Timer, Smart Skip, Paragraph Q&A, `.mp3`/`.m4b` export |
 | **Storage & Auth** | Supabase Auth (Email, Google OAuth, Magic Link) + Guest mode with IndexedDB offline caching and automatic migration on signup |
 

@@ -13,8 +13,8 @@ title: System Architecture — Tactile Reader
    - Streams Server-Sent Events (`Page X of Y`) while extracting text or running OCR fallback.
    - Strips repeated running headers, footers, page numbers, watermarks, and footnote markers.
    - Merges trailing hyphenated words and incomplete sentences across PDF page breaks before tokenizing into chapters, blocks, sentences, and word tokens.
-2. **TTS Streaming & Voice Routing (`/api/tts/stream`)**
-   - Applies Smart Skip rules (citations, URLs, tables) and custom regex/phonetic pronunciation rules.
+2. **TTS Streaming, Phonetics & Voice Routing (`/api/tts/stream`, `/api/tts/import-phonetics`)**
+   - Applies Smart Skip rules (citations, URLs, tables) and custom regex/phonetic pronunciation rules (including rules synthesized from uploaded `.pdf`, `.docx`, `.csv`, `.json`, `.txt`, and `.md` files).
    - Routes to curated neural voices (`GET /api/tts/voices`) and supports 12 granular sub-scenarios.
    - Emits NDJSON audio chunks paired with exact `WordBoundary` timestamps for sub-500ms playback start.
 3. **AI Study Companion & Audio Export (`/api/ai/assist`, `/api/documents/export-audio`)**

@@ -35,7 +35,7 @@ Dedicate **85% of the viewport** to warm, distraction-free typography while anch
   - **Study:** `Classroom Lecture`, `Two-Host Debate` (AI 2-voice script), `Short Bullets` (AI condensed takeaways), `Exam Cram`.
   - **Friendly:** `Life Advice`, `Friend-to-Friend`, `Morning Briefing`, `Casual Podcast`.
   - **Storytelling:** `Romance`, `Psychological Thriller`, `Dark Mystery`, `Kids / Bedtime` (auto-casts *Young Girl* / *Young Boy* voices for child dialogue).
-- **Custom Pronunciation Lexicon:** Regex and literal phonetic replacement middleware applied prior to synthesis.
+- **Custom Pronunciation Lexicon & File Import:** Regex and literal phonetic replacement middleware applied prior to synthesis, plus `POST /api/tts/import-phonetics` to synthesize and import rules from `.pdf`, `.docx`, `.csv`, `.json`, `.txt`, and `.md` files.
 
 ### 3. Synchronized Karaoke, Soundscapes & Study Tools
 - **60fps Karaoke Highlighting:** Active word highlighted in Warm Amber (`#D97706`), active sentence softly tinted, smooth auto-scroll, and click-any-word seeking.
@@ -95,6 +95,7 @@ tts-reader/
 | `GET` | `/api/tts/voices` | List curated voices with metadata tags |
 | `POST` | `/api/tts/preview` | 3-second instant audio preview for a voice |
 | `POST` | `/api/tts/stream` | NDJSON audio + word-level timestamp stream |
+| `POST` | `/api/tts/import-phonetics` | Extract phonetic rules from `.pdf`, `.docx`, `.csv`, `.json`, `.txt`, `.md` |
 | `POST` | `/api/ai/assist` | Summarize, Explain Simply, Debate/Bullets, Q&A |
 
 ---
