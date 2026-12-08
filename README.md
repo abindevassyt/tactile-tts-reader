@@ -108,7 +108,13 @@ tts-reader/
 
 ## Quick Start
 
-### 1. Backend (FastAPI)
+### 1. Cloud Backend Deployment (1-Click Render with OCR + FFmpeg)
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/abindevassyt/tactile-tts-reader)
+
+`render.yaml` and `backend/Dockerfile` include **Tesseract OCR** and **FFmpeg** pre-installed so scanned PDFs, `.mp3`/`.m4b` audio export, Edge-TTS streaming, and phonetic file import work out of the box. Once deployed, copy your HTTPS URL (e.g., `https://foliowave-api.onrender.com`) into **Aa → Sound → Backend Server URL** inside the Android APK.
+
+### 2. Local Backend (FastAPI)
 
 ```bash
 cd backend
