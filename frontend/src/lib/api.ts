@@ -15,7 +15,7 @@ export function getApiBase(): string {
     const custom = localStorage.getItem(API_URL_STORAGE_KEY);
     if (custom && custom.trim()) return custom.trim().replace(/\/+$/, "");
   }
-  return process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+  return process.env.NEXT_PUBLIC_API_URL || "https://tactile-tts-reader.onrender.com";
 }
 
 export function setCustomApiBase(url: string): void {
@@ -24,7 +24,7 @@ export function setCustomApiBase(url: string): void {
   else localStorage.removeItem(API_URL_STORAGE_KEY);
 }
 
-export const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+export const API_BASE = process.env.NEXT_PUBLIC_API_URL || "https://tactile-tts-reader.onrender.com";
 
 export const BUILTIN_FALLBACK_VOICES: VoiceProfile[] = [
   {
