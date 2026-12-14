@@ -21,6 +21,7 @@ import { DynamicPillPlayer } from "@/components/DynamicPillPlayer";
 import { IngestModal } from "@/components/IngestModal";
 import { LibraryScreen } from "@/components/LibraryScreen";
 import { ReaderCanvas } from "@/components/ReaderCanvas";
+import { ScenarioPickerModal } from "@/components/ScenarioPickerModal";
 import { SettingsView } from "@/components/SettingsView";
 import { StudyCompanionDrawer } from "@/components/StudyCompanionDrawer";
 import { TranslationScenarioStudio } from "@/components/TranslationScenarioStudio";
@@ -107,6 +108,7 @@ export default function AuraReadApp() {
   const [studyOpen, setStudyOpen] = useState(false);
   const [ingestOpen, setIngestOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
+  const [scenarioPickerOpen, setScenarioPickerOpen] = useState(false);
 
   // Voice Q&A + Oral Exam + Podcast Modals
   const [voiceQaOpen, setVoiceQaOpen] = useState(false);
@@ -282,7 +284,7 @@ export default function AuraReadApp() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [togglePlayPause, skipSeconds, updateSettings, settings.readingRuler]);
 
-  const loadNewDocument = async (newDoc: ParsedDocument) => {
+  const loadNewDocument = async (newDoc: ParsedDocument, askScenario = true) => {
     stopAllAudio();
     newDoc.metadata.persona = persona;
     setDoc(newDoc);
@@ -292,6 +294,9 @@ export default function AuraReadApp() {
     const savedProgress = loadReadingProgress(newDoc.metadata.id);
     seekToWord(savedProgress ? savedProgress.wordIndex : 0, false);
     setActiveTab("reader");
+    if (askScenario) {
+      setScenarioPickerOpen(true);
+    }
   };
 
   const handleTapToAskVoice = () => {
@@ -678,8 +683,9 @@ export default function AuraReadApp() {
           </>
         )}
 
-        {(activeTab === "translate" || activeTab === "scenarios") && (
+        {activeTab === "translate" && (
           <TranslationScenarioStudio
+            view="translate"
             doc={doc}
             persona={persona}
             settings={settings}
@@ -691,9 +697,24 @@ export default function AuraReadApp() {
             onStartShadowPlayback={async (orig, trans, lang) => {
               const combined = `${orig}\n\n${trans}`;
               const shadowDoc = await ingestRawText(`Shadow (${lang.toUpperCase()})`, combined);
-              await loadNewDocument(shadowDoc);
+              await loadNewDocument(shadowDoc, false);
               seekToWord(0, true);
             }}
+          />
+        )}
+
+        {activeTab === "scenarios" && (
+          <TranslationScenarioStudio
+            view="scenarios"
+            doc={doc}
+            persona={persona}
+            settings={settings}
+            voices={voices}
+            onChangePersona={setPersona}
+            onUpdateSettings={updateSettings}
+            onVoiceAdded={(v) => setVoices((prev) => [v, ...prev])}
+            onGeneratePodcast={handleGeneratePodcast}
+            onStartShadowPlayback={async () => {}}
           />
         )}
 
@@ -836,6 +857,29 @@ export default function AuraReadApp() {
         onEnableAccessibilityPreset={() =>
           updateSettings({ font: "dyslexic", readingRuler: true, lineHeight: 1.8 })
         }
+      />
+
+      <ScenarioPickerModal
+        open={scenarioPickerOpen}
+        documentTitle={doc?.metadata.title || "Uploaded Document"}
+        initialPersona={persona}
+        initialScenario={settings.subScenario}
+        onConfirm={async (chosenPersona, chosenScenario) => {
+          setPersona(chosenPersona);
+          updateSettings({ subScenario: chosenScenario });
+          if (doc) {
+            const updated = {
+              ...doc,
+              metadata: { ...doc.metadata, persona: chosenPersona },
+            };
+            setDoc(updated);
+            await saveDocumentOffline(updated);
+            setLibraryDocs(await loadOfflineDocuments());
+          }
+          setScenarioPickerOpen(false);
+          setActiveTab("reader");
+        }}
+        onClose={() => setScenarioPickerOpen(false)}
       />
 
       {/* Tap-to-Ask Voice Q&A Modal */}

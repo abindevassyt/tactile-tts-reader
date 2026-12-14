@@ -30,6 +30,7 @@ import {
 } from "@/types/reader";
 
 interface TranslationScenarioStudioProps {
+  view?: "translate" | "scenarios" | "both";
   doc: ParsedDocument | null;
   persona: PersonaMode;
   settings: ReaderSettings;
@@ -67,6 +68,7 @@ const SCENARIO_PRESETS: Record<
 };
 
 export function TranslationScenarioStudio({
+  view = "both",
   doc,
   persona,
   settings,
@@ -183,19 +185,36 @@ export function TranslationScenarioStudio({
     <div className="mx-auto max-w-4xl px-4 sm:px-8 pt-6 pb-40 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-xl sm:text-2xl font-bold flex items-center gap-2">
-          <Languages className="w-6 h-6 text-[#FF5A36]" />
-          Translation &amp; Scenario Studio
+          {view === "translate" ? (
+            <>
+              <Languages className="w-6 h-6 text-[#FF5A36]" />
+              Translation &amp; Bilingual Studio
+            </>
+          ) : view === "scenarios" ? (
+            <>
+              <Sparkles className="w-6 h-6 text-[#FF5A36]" />
+              Scenarios &amp; Voice Studio
+            </>
+          ) : (
+            <>
+              <Languages className="w-6 h-6 text-[#FF5A36]" />
+              Translation &amp; Scenario Studio
+            </>
+          )}
         </h1>
-        <button
-          type="button"
-          onClick={onGeneratePodcast}
-          className="min-h-[40px] px-3.5 rounded-full bg-[#FF5A36]/12 text-[#FF5A36] text-xs font-bold inline-flex items-center gap-1.5 hover:bg-[#FF5A36]/20"
-        >
-          <Radio className="w-4 h-4" /> Dual-Host AI Podcast
-        </button>
+        {view !== "translate" && (
+          <button
+            type="button"
+            onClick={onGeneratePodcast}
+            className="min-h-[40px] px-3.5 rounded-full bg-[#FF5A36]/12 text-[#FF5A36] text-xs font-bold inline-flex items-center gap-1.5 hover:bg-[#FF5A36]/20"
+          >
+            <Radio className="w-4 h-4" /> Dual-Host AI Podcast
+          </button>
+        )}
       </div>
 
       {/* Bilingual Translation Split Card */}
+      {view !== "scenarios" && (
       <section
         className="rounded-3xl border p-4 sm:p-5 space-y-3"
         style={{ backgroundColor: "var(--surface-card)", borderColor: "var(--surface-border)" }}
@@ -277,8 +296,11 @@ export function TranslationScenarioStudio({
           />
         </label>
       </section>
+      )}
 
       {/* Scenario & Sub-Mode Presets */}
+      {view !== "translate" && (
+      <>
       <section className="space-y-3">
         <h2 className="text-base font-bold">Scenario &amp; Sub-Mode Presets</h2>
         <div className="flex gap-2">
@@ -477,6 +499,8 @@ export function TranslationScenarioStudio({
           </label>
         </div>
       </section>
+      </>
+      )}
 
       {/* Custom Voice Clone Modal */}
       {cloneOpen && (
