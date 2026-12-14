@@ -22,19 +22,19 @@ const merriweather = Merriweather({
 });
 
 export const metadata: Metadata = {
-  title: "FolioWave — Multipurpose Text-to-Speech Studio",
+  title: "AuraRead v2.0 — Multipurpose Text-to-Speech Studio",
   description:
-    "Convert PDFs, DOCX, EPUB, and web articles into context-aware neural audio with 60fps karaoke highlighting and WCAG AAA accessibility.",
+    "Listen to your documents, your way. Context-aware neural audio, 60fps karaoke highlighting, 50+ language translation, and WCAG AAA accessibility.",
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "FolioWave",
+    title: "AuraRead",
   },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#D97706",
+  themeColor: "#FF5A36",
   width: "device-width",
   initialScale: 1,
 };

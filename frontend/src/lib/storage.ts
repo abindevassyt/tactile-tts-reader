@@ -2,13 +2,14 @@ import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import {
   AudioBookmark,
   CustomSoundscape,
+  ListeningAnalytics,
   ParsedDocument,
   PronunciationRule,
   ReaderSettings,
   ReadingProgress,
 } from "@/types/reader";
 
-const DB_NAME = "tactile_tts_reader_db";
+const DB_NAME = "auraread_v2_db";
 const DB_VERSION = 2;
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
@@ -142,39 +143,65 @@ export async function getCachedAudioSegment<T>(cacheKey: string): Promise<T | nu
   }
 }
 
-const SETTINGS_KEY = "tactile_tts_settings_v2";
-const RULES_KEY = "tactile_tts_pronunciation_v1";
-const BOOKMARKS_KEY = "tactile_tts_bookmarks_v1";
-const PROGRESS_KEY = "tactile_tts_progress_v1";
+const SETTINGS_KEY = "auraread_v2_settings";
+const RULES_KEY = "auraread_v2_pronunciation";
+const BOOKMARKS_KEY = "auraread_v2_bookmarks";
+const PROGRESS_KEY = "auraread_v2_progress";
+const ANALYTICS_KEY = "auraread_v2_analytics";
 
 export const DEFAULT_SETTINGS: ReaderSettings = {
   theme: "warm-paper",
   font: "lexend",
   fontSize: 19,
-  lineHeight: 1.75,
+  lineHeight: 1.8,
   letterSpacing: 0.01,
   readingRuler: false,
-  rulerLines: 3,
+  rulerLines: 2,
   dialogueMode: true,
-  ambientSound: "none",
-  ambientVolume: 0.25,
+  childYouthMode: true,
+  mixer: {
+    musicTrack: "none",
+    musicVolume: 0.25,
+    envTrack: "none",
+    envVolume: 0.3,
+    focusTrack: "none",
+    focusVolume: 0.2,
+  },
   playAmbientWhilePaused: false,
   nonProseDefault: "summarize",
   subScenario: "classroom_lecture",
-  selectedVoiceId: null,
+  selectedVoiceId: "helen-prof",
+  tone: {
+    warmth: 0.5,
+    pitchOffsetHz: 0,
+    enunciationClarity: 0.75,
+  },
   smartSkip: {
-    skipCitations: false,
-    skipUrls: false,
+    skipCitations: true,
+    skipUrls: true,
+    skipHeadersFooters: true,
     skipTables: false,
+    skipParentheticals: false,
+    skipMath: false,
   },
   sleepTimer: "off",
+  shadowMode: false,
+  targetLang: "es",
 };
 
 export function loadSettings(): ReaderSettings {
   if (typeof window === "undefined") return DEFAULT_SETTINGS;
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
-    return raw ? { ...DEFAULT_SETTINGS, ...JSON.parse(raw) } : DEFAULT_SETTINGS;
+    return raw
+      ? {
+          ...DEFAULT_SETTINGS,
+          ...JSON.parse(raw),
+          mixer: { ...DEFAULT_SETTINGS.mixer, ...(JSON.parse(raw).mixer || {}) },
+          tone: { ...DEFAULT_SETTINGS.tone, ...(JSON.parse(raw).tone || {}) },
+          smartSkip: { ...DEFAULT_SETTINGS.smartSkip, ...(JSON.parse(raw).smartSkip || {}) },
+        }
+      : DEFAULT_SETTINGS;
   } catch {
     return DEFAULT_SETTINGS;
   }
@@ -194,7 +221,7 @@ export function loadPronunciationRules(): PronunciationRule[] {
   return [
     { id: "r1", pattern: "PyMuPDF", replacement: "Pie Mew P D F", is_regex: false, case_sensitive: false },
     { id: "r2", pattern: "WCAG", replacement: "W CAG", is_regex: false, case_sensitive: false },
-    { id: "r3", pattern: "Kubernetes", replacement: "Koo-ber-net-ees", is_regex: false, case_sensitive: false },
+    { id: "r3", pattern: "Miller's law", replacement: "Millers law", is_regex: false, case_sensitive: false },
   ];
 }
 
@@ -219,9 +246,6 @@ export function saveBookmark(bm: AudioBookmark): AudioBookmark[] {
   const all = loadBookmarks();
   const next = [bm, ...all];
   localStorage.setItem(BOOKMARKS_KEY, JSON.stringify(next));
-  if (supabase) {
-    supabase.from("bookmarks").upsert(bm).then(() => {});
-  }
   return next.filter((b) => b.documentId === bm.documentId);
 }
 
@@ -235,9 +259,6 @@ export function deleteBookmark(id: string, docId: string): AudioBookmark[] {
 export function saveReadingProgress(progress: ReadingProgress): void {
   if (typeof window === "undefined") return;
   localStorage.setItem(`${PROGRESS_KEY}_${progress.documentId}`, JSON.stringify(progress));
-  if (supabase) {
-    supabase.from("reading_progress").upsert(progress).then(() => {});
-  }
 }
 
 export function loadReadingProgress(docId: string): ReadingProgress | null {
@@ -248,4 +269,41 @@ export function loadReadingProgress(docId: string): ReadingProgress | null {
   } catch {
     return null;
   }
+}
+
+export function loadAnalytics(): ListeningAnalytics {
+  const today = new Date().toISOString().slice(0, 10);
+  const fallback: ListeningAnalytics = {
+    streakDays: 1,
+    lastActiveDate: today,
+    wordsRead: 0,
+    minutesSaved: 0,
+    sessionsCompleted: 0,
+  };
+  if (typeof window === "undefined") return fallback;
+  try {
+    const raw = localStorage.getItem(ANALYTICS_KEY);
+    return raw ? { ...fallback, ...JSON.parse(raw) } : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export function recordWordsRead(wordCount: number, speed: number): ListeningAnalytics {
+  const cur = loadAnalytics();
+  const today = new Date().toISOString().slice(0, 10);
+  const streakDays = cur.lastActiveDate === today ? cur.streakDays : cur.streakDays + 1;
+  const baseMins = wordCount / 160;
+  const saved = speed > 1 ? baseMins - baseMins / speed : 0;
+  const next: ListeningAnalytics = {
+    streakDays,
+    lastActiveDate: today,
+    wordsRead: cur.wordsRead + wordCount,
+    minutesSaved: Math.round((cur.minutesSaved + saved) * 10) / 10,
+    sessionsCompleted: cur.sessionsCompleted + 1,
+  };
+  if (typeof window !== "undefined") {
+    localStorage.setItem(ANALYTICS_KEY, JSON.stringify(next));
+  }
+  return next;
 }

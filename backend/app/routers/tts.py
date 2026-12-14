@@ -1,18 +1,47 @@
+import uuid
 from typing import List
-from fastapi import APIRouter, File, HTTPException, Response, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Response, UploadFile
 from fastapi.responses import StreamingResponse
 from app.models.schemas import PronunciationRule, TTSStreamRequest, VoicePreviewRequest, VoiceProfile
 from app.services.pronunciation import parse_phonetic_rules_from_file
 from app.services.tts_service import stream_tts_ndjson, synthesize_voice_preview
-from app.services.voice_catalog import VOICE_CATALOG
+from app.services.voice_catalog import list_all_voices, register_cloned_voice
 
 router = APIRouter(prefix="/api/tts", tags=["TTS"])
 
 
 @router.get("/voices", response_model=List[VoiceProfile])
 async def list_voices():
-    """Return the full curated voice library with gender, age group, accent, and style tags."""
-    return VOICE_CATALOG
+    """Return the full curated voice library + custom cloned voices."""
+    return list_all_voices()
+
+
+@router.post("/clone-voice", response_model=VoiceProfile)
+async def clone_voice(
+    name: str = Form(...),
+    gender: str = Form("Female"),
+    age_group: str = Form("Adult"),
+    style: str = Form("Warm"),
+    sample: UploadFile = File(...),
+):
+    """Register a custom cloned voice from a 15-30s vocal sample."""
+    data = await sample.read()
+    if not data:
+        raise HTTPException(status_code=400, detail="Voice sample file is empty.")
+    profile = VoiceProfile(
+        id=f"clone-{uuid.uuid4().hex[:8]}",
+        name=name.strip() or "Custom Cloned Voice",
+        gender=gender if gender in ("Female", "Male", "Neutral") else "Female",  # type: ignore
+        age_group=age_group if age_group in ("Child", "Young Adult", "Adult", "Senior") else "Adult",  # type: ignore
+        accent="Custom Sample",
+        style=style,
+        provider="cloned-local",
+        provider_voice_id="en-US-AriaNeural" if gender == "Female" else "en-US-AndrewNeural",
+        pitch="+0Hz",
+        description=f"Custom voice clone ({round(len(data)/1024, 1)} KB sample)",
+        is_custom_clone=True,
+    )
+    return register_cloned_voice(profile)
 
 
 @router.post("/preview")

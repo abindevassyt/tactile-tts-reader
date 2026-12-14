@@ -20,6 +20,7 @@ from app.models.schemas import (
 )
 from app.services.ai_service import run_ai_assist
 from app.services.pronunciation import apply_pronunciation_rules
+from app.services.translate_service import LOCALIZED_VOICES
 from app.services.voice_catalog import get_voice_by_id, resolve_scenario_voices
 
 logger = logging.getLogger(__name__)
@@ -28,6 +29,8 @@ DIALOGUE_SPLIT_RE = re.compile(r'("[^"]+"|“[^”]+”)')
 HOST_LINE_RE = re.compile(r'^(Host\s+[AB]):\s*"?(.+?)"?\s*$', re.IGNORECASE)
 CITATION_RE = re.compile(r"\s*\[\d+(?:[-,]\s*\d+)*\]")
 URL_RE = re.compile(r"https?://\S+|www\.\S+", re.IGNORECASE)
+PAREN_SKIP_RE = re.compile(r"\s*\([^)]{1,140}\)")
+MATH_SKIP_RE = re.compile(r"\$\$?[^$]+\$\$?|\\\[[^\]]+\\\]")
 
 
 def apply_smart_skip(text: str, rules: SmartSkipRules) -> str:
@@ -36,6 +39,10 @@ def apply_smart_skip(text: str, rules: SmartSkipRules) -> str:
         out = CITATION_RE.sub("", out)
     if rules.skip_urls:
         out = URL_RE.sub("link", out)
+    if rules.skip_parentheticals:
+        out = PAREN_SKIP_RE.sub("", out)
+    if rules.skip_math:
+        out = MATH_SKIP_RE.sub("equation", out)
     return re.sub(r"\s{2,}", " ", out).strip()
 
 
@@ -246,19 +253,37 @@ async def stream_tts_ndjson(req: TTSStreamRequest) -> AsyncGenerator[str, None]:
         else:
             profile = voices["narrator"]
 
-        # Scenario prosody adjustments
+        # Scenario prosody & tone micro-slider adjustments
         scenario_rate = profile.rate_offset
         if req.sub_scenario == SubScenario.EXAM_CRAM:
             scenario_rate += 10
         elif req.sub_scenario in (SubScenario.DARK_MYSTERY, SubScenario.PSYCHOLOGICAL_THRILLER):
             scenario_rate -= 6
+        elif req.sub_scenario == SubScenario.FRIEND_TO_FRIEND:
+            scenario_rate += 8
+        elif req.sub_scenario == SubScenario.LIFE_ADVICE:
+            scenario_rate -= 5
+
+        voice_id_to_use = (
+            LOCALIZED_VOICES.get(req.target_lang, profile.provider_voice_id)
+            if req.target_lang
+            else profile.provider_voice_id
+        )
+
+        pitch_hz = 0
+        try:
+            pitch_hz = int(profile.pitch.replace("Hz", "").replace("+", ""))
+        except ValueError:
+            pitch_hz = 0
+        pitch_hz += req.tone.pitch_offset_hz
+        pitch_str = f"{pitch_hz:+d}Hz"
 
         try:
             audio_bytes, timestamps, next_offset = await synthesize_segment_edge(
                 text=seg_text,
-                voice=profile.provider_voice_id,
+                voice=voice_id_to_use,
                 speed=req.speed,
-                pitch=profile.pitch,
+                pitch=pitch_str,
                 offset_ms=offset_ms,
                 speaker=speaker,
                 rate_offset=scenario_rate,

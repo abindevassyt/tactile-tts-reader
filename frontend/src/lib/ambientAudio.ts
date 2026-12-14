@@ -1,38 +1,79 @@
-import { AmbientSoundType, CustomSoundscape } from "@/types/reader";
+import {
+  AmbientMixerConfig,
+  CustomSoundscape,
+  EnvTrackId,
+  FocusFreqId,
+  MusicTrackId,
+} from "@/types/reader";
 
-export const BUILTIN_SOUNDSCAPES: { id: AmbientSoundType; label: string; category: string }[] = [
-  { id: "none", label: "Off", category: "Mute" },
-  { id: "library", label: "Quiet Library", category: "Focus" },
-  { id: "lofi", label: "Lo-Fi Study Beats", category: "Focus" },
-  { id: "rain", label: "Soft Rain", category: "Nature" },
-  { id: "fireplace", label: "Warm Fireplace", category: "Cozy" },
-  { id: "train", label: "Midnight Train", category: "Travel" },
-  { id: "thunderstorm", label: "Thunderstorm", category: "Nature" },
-  { id: "thriller", label: "Dark Thriller Drone", category: "Mood" },
-  { id: "coffee", label: "Coffee Shop", category: "Ambience" },
-  { id: "forest", label: "Forest Wind", category: "Nature" },
-  { id: "alpha", label: "Alpha Waves (10Hz)", category: "Focus" },
+export const MUSIC_TRACKS: { id: MusicTrackId; label: string }[] = [
+  { id: "none", label: "Off" },
+  { id: "lofi", label: "Lo-Fi Study Beats" },
+  { id: "piano", label: "Classical Piano" },
+];
+
+export const ENV_TRACKS: { id: EnvTrackId; label: string }[] = [
+  { id: "none", label: "Off" },
+  { id: "rain", label: "Rain on Tent" },
+  { id: "fireplace", label: "Crackling Fireplace" },
+  { id: "train", label: "Midnight Train" },
+  { id: "thunderstorm", label: "Thunderstorm" },
+  { id: "coffee", label: "Coffee Shop" },
+  { id: "forest", label: "Forest Wind" },
+  { id: "thriller", label: "Dark Thriller Drone" },
+];
+
+export const FOCUS_TRACKS: { id: FocusFreqId; label: string }[] = [
+  { id: "none", label: "Off" },
+  { id: "alpha40", label: "40Hz Gamma/Alpha" },
+  { id: "theta", label: "6Hz Theta Calm" },
 ];
 
 /**
- * AmbientAudioEngine synchronized with MasterAudioCoordinator:
- * - 10 seamless procedural loops + custom uploaded .mp3/.wav/.ogg tracks
- * - Automatic -40% ducking during active TTS speech
- * - 250ms fade-out & pause when TTS pauses (unless playAmbientWhilePaused=true)
+ * 3-Channel Ambient Soundscape Mixer synchronized with MasterAudioCoordinator:
+ * - Channel 1: Music (Lo-Fi, Classical Piano)
+ * - Channel 2: Environment (Rain, Fireplace, Train, Thunderstorm, Coffee, Forest, Thriller, or Custom Upload)
+ * - Channel 3: Focus Frequencies (40Hz Alpha, 6Hz Theta)
+ * - Smart Auto-Ducking (-42% during active speech, swells during 1.5s breaks)
+ * - 250ms exponential gain fade-out & pause when TTS pauses
+ * - AudioContext unlock on first user pointerdown gesture (iOS/Android Safari fix)
  */
-class AmbientAudioEngine {
+class ThreeChannelAmbientMixer {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
-  private stopCurrent: (() => void) | null = null;
-  private currentType: AmbientSoundType = "none";
-  private baseVolume = 0.25;
+  private musicGain: GainNode | null = null;
+  private envGain: GainNode | null = null;
+  private focusGain: GainNode | null = null;
+
+  private stopMusic: (() => void) | null = null;
+  private stopEnv: (() => void) | null = null;
+  private stopFocus: (() => void) | null = null;
+  private customAudioEl: HTMLAudioElement | null = null;
+
+  private activeConfig: AmbientMixerConfig = {
+    musicTrack: "none",
+    musicVolume: 0.3,
+    envTrack: "none",
+    envVolume: 0.35,
+    focusTrack: "none",
+    focusVolume: 0.2,
+  };
+
   private isSpeechActive = false;
   private isPausedByCoordinator = false;
   private customSoundscapes: CustomSoundscape[] = [];
-  private customAudioEl: HTMLAudioElement | null = null;
 
   setCustomSoundscapes(list: CustomSoundscape[]) {
     this.customSoundscapes = list;
+  }
+
+  /** Unlock Web Audio AudioContext on first pointerdown gesture (iOS Safari fix). */
+  unlockAudio() {
+    if (typeof window === "undefined") return;
+    this.ensureContext();
+    if (this.ctx && this.ctx.state === "suspended") {
+      this.ctx.resume().catch(() => {});
+    }
   }
 
   private ensureContext() {
@@ -42,126 +83,151 @@ class AmbientAudioEngine {
         (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       this.ctx = new AudioCtx();
       this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = 0;
+      this.masterGain.gain.value = 1.0;
       this.masterGain.connect(this.ctx.destination);
+
+      this.musicGain = this.ctx.createGain();
+      this.envGain = this.ctx.createGain();
+      this.focusGain = this.ctx.createGain();
+
+      this.musicGain.connect(this.masterGain);
+      this.envGain.connect(this.masterGain);
+      this.focusGain.connect(this.masterGain);
     }
     if (this.ctx && this.ctx.state === "suspended") {
       this.ctx.resume().catch(() => {});
     }
   }
 
-  private computeEffectiveGain(): number {
-    if (this.isPausedByCoordinator) return 0;
-    const duckMultiplier = this.isSpeechActive ? 0.6 : 1.0; // -40% ducking while speech is active
-    return Math.max(0, Math.min(1, this.baseVolume)) * 0.35 * duckMultiplier;
-  }
+  private applyGains(fadeMs = 250) {
+    if (!this.ctx || !this.masterGain || !this.musicGain || !this.envGain || !this.focusGain) return;
+    const now = this.ctx.currentTime;
+    const duck = this.isSpeechActive ? 0.58 : 1.0; // -42% speech ducking
+    const targetMaster = this.isPausedByCoordinator ? 0.0001 : duck;
 
-  private applyGainSmooth(fadeMs = 250) {
-    const target = this.computeEffectiveGain();
-    if (this.masterGain && this.ctx) {
-      const now = this.ctx.currentTime;
-      this.masterGain.gain.cancelScheduledValues(now);
-      this.masterGain.gain.setValueAtTime(this.masterGain.gain.value, now);
-      this.masterGain.gain.linearRampToValueAtTime(target, now + fadeMs / 1000);
-    }
+    this.masterGain.gain.cancelScheduledValues(now);
+    this.masterGain.gain.setValueAtTime(Math.max(0.0001, this.masterGain.gain.value), now);
+    this.masterGain.gain.exponentialRampToValueAtTime(targetMaster, now + fadeMs / 1000);
+
+    this.musicGain.gain.setTargetAtTime(this.activeConfig.musicVolume * 0.4, now, 0.06);
+    this.envGain.gain.setTargetAtTime(this.activeConfig.envVolume * 0.45, now, 0.06);
+    this.focusGain.gain.setTargetAtTime(this.activeConfig.focusVolume * 0.25, now, 0.06);
+
     if (this.customAudioEl) {
-      this.customAudioEl.volume = Math.min(1, target * 2.2);
+      this.customAudioEl.volume = this.isPausedByCoordinator
+        ? 0
+        : Math.min(1, this.activeConfig.envVolume * duck);
     }
-  }
-
-  setVolume(vol: number) {
-    this.baseVolume = Math.max(0, Math.min(1, vol));
-    this.applyGainSmooth(120);
   }
 
   setSpeechDucking(speaking: boolean) {
     this.isSpeechActive = speaking;
     if (speaking) this.isPausedByCoordinator = false;
-    this.applyGainSmooth(220);
+    this.applyGains(220);
   }
 
   pauseWithFade(playAmbientWhilePaused: boolean) {
     this.isSpeechActive = false;
     if (playAmbientWhilePaused) {
       this.isPausedByCoordinator = false;
-      this.applyGainSmooth(250);
+      this.applyGains(250);
       return;
     }
     this.isPausedByCoordinator = true;
-    this.applyGainSmooth(250);
-    if (this.customAudioEl && !this.customAudioEl.paused) {
-      setTimeout(() => {
-        if (this.isPausedByCoordinator && this.customAudioEl) {
-          this.customAudioEl.pause();
-        }
-      }, 260);
-    }
+    this.applyGains(250);
+    setTimeout(() => {
+      if (this.isPausedByCoordinator) {
+        if (this.customAudioEl && !this.customAudioEl.paused) this.customAudioEl.pause();
+        if (this.ctx && this.ctx.state === "running") this.ctx.suspend().catch(() => {});
+      }
+    }, 260);
   }
 
-  resumeFromCoordinator(type: AmbientSoundType, volume: number) {
+  resumeFromCoordinator(config: AmbientMixerConfig) {
     this.isPausedByCoordinator = false;
-    this.play(type, volume);
-    if (this.customAudioEl && type.startsWith("custom:")) {
+    this.updateMixer(config);
+    if (this.ctx && this.ctx.state === "suspended") {
+      this.ctx.resume().catch(() => {});
+    }
+    if (this.customAudioEl && config.envTrack.startsWith("custom:")) {
       this.customAudioEl.play().catch(() => {});
     }
-    this.applyGainSmooth(250);
+    this.applyGains(250);
   }
 
   fadeOutOverSeconds(seconds: number) {
     if (this.masterGain && this.ctx) {
       const now = this.ctx.currentTime;
-      this.masterGain.gain.setValueAtTime(this.masterGain.gain.value, now);
-      this.masterGain.gain.linearRampToValueAtTime(0, now + seconds);
+      this.masterGain.gain.setValueAtTime(Math.max(0.0001, this.masterGain.gain.value), now);
+      this.masterGain.gain.exponentialRampToValueAtTime(0.0001, now + seconds);
     }
   }
 
-  play(type: AmbientSoundType, volume: number) {
-    this.baseVolume = volume;
-    if (type === this.currentType && this.stopCurrent) {
-      this.applyGainSmooth(180);
-      return;
-    }
-    this.stop();
-    this.currentType = type;
-    if (type === "none" || typeof window === "undefined") return;
-
-    if (type.startsWith("custom:")) {
-      const id = type.slice(7);
-      const found = this.customSoundscapes.find((c) => c.id === id);
-      if (found) {
-        const el = new Audio(found.dataUrl);
-        el.loop = true;
-        el.volume = Math.min(1, this.computeEffectiveGain() * 2.2);
-        el.play().catch(() => {});
-        this.customAudioEl = el;
-        this.stopCurrent = () => {
-          el.pause();
-          el.src = "";
-          this.customAudioEl = null;
-        };
-      }
+  updateMixer(config: AmbientMixerConfig) {
+    const prev = this.activeConfig;
+    this.activeConfig = config;
+    const anyActive =
+      config.musicTrack !== "none" ||
+      config.envTrack !== "none" ||
+      config.focusTrack !== "none";
+    if (!anyActive) {
+      this.stopAll();
       return;
     }
 
     this.ensureContext();
-    if (!this.ctx || !this.masterGain) return;
+    if (!this.ctx || !this.musicGain || !this.envGain || !this.focusGain) return;
 
-    if (type === "rain") this.startNoiseLoop(1200, 0.08, false);
-    else if (type === "thunderstorm") this.startNoiseLoop(650, 0.12, true);
-    else if (type === "fireplace") this.startFireplace();
-    else if (type === "lofi") this.startLofi();
-    else if (type === "library") this.startNoiseLoop(420, 0.03, false);
-    else if (type === "coffee") this.startNoiseLoop(950, 0.06, false);
-    else if (type === "forest") this.startNoiseLoop(780, 0.05, true);
-    else if (type === "train") this.startTrainLoop();
-    else if (type === "thriller") this.startDroneLoop(55, 82.41);
-    else if (type === "alpha") this.startAlphaWaves();
+    if (prev.musicTrack !== config.musicTrack) {
+      this.stopMusic?.();
+      this.stopMusic = null;
+      if (config.musicTrack === "lofi") this.stopMusic = this.startChords(this.musicGain, 4000, "sine");
+      else if (config.musicTrack === "piano") this.stopMusic = this.startChords(this.musicGain, 3200, "triangle");
+    }
 
-    this.applyGainSmooth(250);
+    if (prev.envTrack !== config.envTrack) {
+      this.stopEnv?.();
+      this.stopEnv = null;
+      if (this.customAudioEl) {
+        this.customAudioEl.pause();
+        this.customAudioEl.src = "";
+        this.customAudioEl = null;
+      }
+      if (config.envTrack.startsWith("custom:")) {
+        const id = config.envTrack.slice(7);
+        const found = this.customSoundscapes.find((c) => c.id === id);
+        if (found) {
+          const el = new Audio(found.dataUrl);
+          el.loop = true;
+          el.volume = config.envVolume;
+          el.play().catch(() => {});
+          this.customAudioEl = el;
+          this.stopEnv = () => {
+            el.pause();
+            el.src = "";
+          };
+        }
+      } else if (config.envTrack === "rain") this.stopEnv = this.startNoise(this.envGain, 1200, 0.08, false);
+      else if (config.envTrack === "thunderstorm") this.stopEnv = this.startNoise(this.envGain, 650, 0.12, true);
+      else if (config.envTrack === "coffee") this.stopEnv = this.startNoise(this.envGain, 950, 0.06, false);
+      else if (config.envTrack === "forest") this.stopEnv = this.startNoise(this.envGain, 780, 0.05, true);
+      else if (config.envTrack === "fireplace") this.stopEnv = this.startFireplace(this.envGain);
+      else if (config.envTrack === "train") this.stopEnv = this.startTrain(this.envGain);
+      else if (config.envTrack === "thriller") this.stopEnv = this.startDrone(this.envGain, 55, 82.41);
+    }
+
+    if (prev.focusTrack !== config.focusTrack) {
+      this.stopFocus?.();
+      this.stopFocus = null;
+      if (config.focusTrack === "alpha40") this.stopFocus = this.startBinaural(this.focusGain, 200, 240);
+      else if (config.focusTrack === "theta") this.stopFocus = this.startBinaural(this.focusGain, 180, 186);
+    }
+
+    this.applyGains(200);
   }
 
-  private startNoiseLoop(cutoffHz: number, gainScale: number, modulate: boolean) {
-    if (!this.ctx || !this.masterGain) return;
+  private startNoise(dest: GainNode, cutoffHz: number, scale: number, modulate: boolean) {
+    if (!this.ctx) return null;
     const bufferSize = this.ctx.sampleRate * 3;
     const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
     const data = buffer.getChannelData(0);
@@ -172,30 +238,24 @@ class AmbientAudioEngine {
       b1 = 0.963 * b1 + white * 0.2965164;
       b2 = 0.57 * b2 + white * 1.0526913;
       const swell = modulate ? 0.65 + 0.35 * Math.sin((i / bufferSize) * Math.PI * 2) : 1.0;
-      data[i] = (b0 + b1 + b2 + white * 0.1848) * gainScale * swell;
+      data[i] = (b0 + b1 + b2 + white * 0.1848) * scale * swell;
     }
     const source = this.ctx.createBufferSource();
     source.buffer = buffer;
     source.loop = true;
-
     const filter = this.ctx.createBiquadFilter();
     filter.type = "lowpass";
     filter.frequency.value = cutoffHz;
-
     source.connect(filter);
-    filter.connect(this.masterGain);
+    filter.connect(dest);
     source.start();
-
-    this.stopCurrent = () => {
-      try {
-        source.stop();
-        source.disconnect();
-      } catch {}
+    return () => {
+      try { source.stop(); source.disconnect(); } catch {}
     };
   }
 
-  private startFireplace() {
-    if (!this.ctx || !this.masterGain) return;
+  private startFireplace(dest: GainNode) {
+    if (!this.ctx) return null;
     const bufferSize = this.ctx.sampleRate * 2;
     const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
     const data = buffer.getChannelData(0);
@@ -209,25 +269,19 @@ class AmbientAudioEngine {
     const source = this.ctx.createBufferSource();
     source.buffer = buffer;
     source.loop = true;
-
     const filter = this.ctx.createBiquadFilter();
     filter.type = "lowpass";
     filter.frequency.value = 550;
-
     source.connect(filter);
-    filter.connect(this.masterGain);
+    filter.connect(dest);
     source.start();
-
-    this.stopCurrent = () => {
-      try {
-        source.stop();
-        source.disconnect();
-      } catch {}
+    return () => {
+      try { source.stop(); source.disconnect(); } catch {}
     };
   }
 
-  private startTrainLoop() {
-    if (!this.ctx || !this.masterGain) return;
+  private startTrain(dest: GainNode) {
+    if (!this.ctx) return null;
     const bufferSize = this.ctx.sampleRate * 2;
     const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
     const data = buffer.getChannelData(0);
@@ -242,79 +296,63 @@ class AmbientAudioEngine {
     const source = this.ctx.createBufferSource();
     source.buffer = buffer;
     source.loop = true;
-
     const filter = this.ctx.createBiquadFilter();
     filter.type = "lowpass";
     filter.frequency.value = 340;
     source.connect(filter);
-    filter.connect(this.masterGain);
+    filter.connect(dest);
     source.start();
-
-    this.stopCurrent = () => {
-      try {
-        source.stop();
-        source.disconnect();
-      } catch {}
+    return () => {
+      try { source.stop(); source.disconnect(); } catch {}
     };
   }
 
-  private startDroneLoop(freq1: number, freq2: number) {
-    if (!this.ctx || !this.masterGain) return;
-    const osc1 = this.ctx.createOscillator();
-    const osc2 = this.ctx.createOscillator();
-    const g = this.ctx.createGain();
-    osc1.type = "sawtooth";
-    osc2.type = "sine";
-    osc1.frequency.value = freq1;
-    osc2.frequency.value = freq2;
-    g.gain.value = 0.06;
-
+  private startDrone(dest: GainNode, f1: number, f2: number) {
+    if (!this.ctx) return null;
+    const o1 = this.ctx.createOscillator();
+    const o2 = this.ctx.createOscillator();
+    o1.type = "sawtooth";
+    o2.type = "sine";
+    o1.frequency.value = f1;
+    o2.frequency.value = f2;
     const filter = this.ctx.createBiquadFilter();
     filter.type = "lowpass";
     filter.frequency.value = 180;
-
-    osc1.connect(filter);
-    osc2.connect(filter);
-    filter.connect(g);
-    g.connect(this.masterGain);
-    osc1.start();
-    osc2.start();
-
-    this.stopCurrent = () => {
-      try {
-        osc1.stop();
-        osc2.stop();
-      } catch {}
-    };
-  }
-
-  private startAlphaWaves() {
-    if (!this.ctx || !this.masterGain) return;
-    // 200Hz & 210Hz binaural-style gentle 10Hz alpha beat
-    const oscL = this.ctx.createOscillator();
-    const oscR = this.ctx.createOscillator();
     const g = this.ctx.createGain();
-    oscL.type = "sine";
-    oscR.type = "sine";
-    oscL.frequency.value = 200;
-    oscR.frequency.value = 210;
-    g.gain.value = 0.045;
-    oscL.connect(g);
-    oscR.connect(g);
-    g.connect(this.masterGain);
-    oscL.start();
-    oscR.start();
-
-    this.stopCurrent = () => {
-      try {
-        oscL.stop();
-        oscR.stop();
-      } catch {}
+    g.gain.value = 0.08;
+    o1.connect(filter);
+    o2.connect(filter);
+    filter.connect(g);
+    g.connect(dest);
+    o1.start();
+    o2.start();
+    return () => {
+      try { o1.stop(); o2.stop(); } catch {}
     };
   }
 
-  private startLofi() {
-    if (!this.ctx || !this.masterGain) return;
+  private startBinaural(dest: GainNode, fL: number, fR: number) {
+    if (!this.ctx) return null;
+    const oL = this.ctx.createOscillator();
+    const oR = this.ctx.createOscillator();
+    oL.type = "sine";
+    oR.type = "sine";
+    oL.frequency.value = fL;
+    oR.frequency.value = fR;
+    const g = this.ctx.createGain();
+    g.gain.value = 0.06;
+    oL.connect(g);
+    oR.connect(g);
+    g.connect(dest);
+    oL.start();
+    oR.start();
+    return () => {
+      try { oL.stop(); oR.stop(); } catch {}
+    };
+  }
+
+  private startChords(dest: GainNode, intervalMs: number, wave: OscillatorType) {
+    if (!this.ctx) return null;
     const chords = [
       [261.63, 329.63, 392.0, 493.88],
       [220.0, 261.63, 329.63, 392.0],
@@ -323,55 +361,44 @@ class AmbientAudioEngine {
     ];
     let step = 0;
     let activeOscs: OscillatorNode[] = [];
-
     const playChord = () => {
-      if (!this.ctx || !this.masterGain) return;
-      activeOscs.forEach((o) => {
-        try {
-          o.stop();
-        } catch {}
-      });
+      if (!this.ctx) return;
+      activeOscs.forEach((o) => { try { o.stop(); } catch {} });
       activeOscs = [];
       const now = this.ctx.currentTime;
       const chord = chords[step % chords.length];
       step++;
-
       chord.forEach((freq) => {
-        if (!this.ctx || !this.masterGain) return;
+        if (!this.ctx) return;
         const osc = this.ctx.createOscillator();
         const gain = this.ctx.createGain();
-        osc.type = "sine";
+        osc.type = wave;
         osc.frequency.value = freq;
         gain.gain.setValueAtTime(0.001, now);
         gain.gain.linearRampToValueAtTime(0.06, now + 0.5);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 3.8);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + intervalMs / 1000 - 0.1);
         osc.connect(gain);
-        gain.connect(this.masterGain);
+        gain.connect(dest);
         osc.start(now);
-        osc.stop(now + 3.9);
+        osc.stop(now + intervalMs / 1000);
         activeOscs.push(osc);
       });
     };
-
     playChord();
-    const timer = window.setInterval(playChord, 4000);
-
-    this.stopCurrent = () => {
+    const timer = window.setInterval(playChord, intervalMs);
+    return () => {
       window.clearInterval(timer);
-      activeOscs.forEach((o) => {
-        try {
-          o.stop();
-        } catch {}
-      });
+      activeOscs.forEach((o) => { try { o.stop(); } catch {} });
     };
   }
 
-  stop() {
-    if (this.stopCurrent) {
-      this.stopCurrent();
-      this.stopCurrent = null;
-    }
-    this.currentType = "none";
+  stopAll() {
+    this.stopMusic?.();
+    this.stopEnv?.();
+    this.stopFocus?.();
+    this.stopMusic = null;
+    this.stopEnv = null;
+    this.stopFocus = null;
   }
 
   playSectionChime() {
@@ -393,4 +420,4 @@ class AmbientAudioEngine {
   }
 }
 
-export const ambientEngine = new AmbientAudioEngine();
+export const ambientEngine = new ThreeChannelAmbientMixer();

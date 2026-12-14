@@ -3,7 +3,15 @@ import re
 from typing import List
 import httpx
 from app.config import get_settings
-from app.models.schemas import AIAssistRequest, AIAssistResponse
+from app.models.schemas import (
+    AIAssistRequest,
+    AIAssistResponse,
+    OralExamRequest,
+    OralExamResponse,
+    PodcastLine,
+    PodcastRequest,
+    PodcastResponse,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -131,3 +139,49 @@ async def run_ai_assist(req: AIAssistRequest) -> AIAssistResponse:
         result=result,
         provider="local-extractive-fallback",
     )
+
+
+async def generate_podcast(req: PodcastRequest) -> PodcastResponse:
+    res = await run_ai_assist(AIAssistRequest(action="two_host_debate", text=req.text))
+    script: List[PodcastLine] = []
+    for line in res.result.splitlines():
+        clean = line.strip()
+        if not clean:
+            continue
+        if clean.lower().startswith("host b:"):
+            script.append(
+                PodcastLine(
+                    speaker="Host B",
+                    voice_id="sofia-warm",
+                    text=clean.split(":", 1)[1].strip().strip('"'),
+                )
+            )
+        else:
+            txt = clean.split(":", 1)[1].strip().strip('"') if ":" in clean else clean
+            script.append(PodcastLine(speaker="Host A", voice_id="andrew-lecture", text=txt))
+    return PodcastResponse(
+        title=req.title or "Dual-Host AI Podcast",
+        script=script,
+        provider=res.provider,
+    )
+
+
+async def run_oral_exam(req: OralExamRequest) -> OralExamResponse:
+    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", req.passage.strip()) if s.strip()]
+    focus = sentences[0] if sentences else req.passage[:160]
+    question = req.question or f"In your own words, what is the key concept in: \"{focus[:110]}\"?"
+
+    if not req.user_answer:
+        return OralExamResponse(question=question)
+
+    ans_words = {w.lower().strip(".,!?") for w in req.user_answer.split() if len(w) > 3}
+    passage_words = {w.lower().strip(".,!?") for w in req.passage.split() if len(w) > 3}
+    overlap = ans_words & passage_words
+    if len(overlap) >= 2:
+        feedback = f"Great explanation! You accurately referenced key concepts ({', '.join(sorted(overlap)[:4])})."
+        hint = "Strong comprehension"
+    else:
+        feedback = f"Good attempt. Remember the passage highlights: {focus}"
+        hint = "Review key terms"
+
+    return OralExamResponse(question=question, feedback=feedback, score_hint=hint)

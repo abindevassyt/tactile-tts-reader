@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { Sparkles, Table as TableIcon, Code2, BookmarkPlus, MessageCircleQuestion } from "lucide-react";
+import { Sparkles, Table as TableIcon, Code2, BookmarkPlus, MessageCircleQuestion, Mic, Clock, Volume2, Type } from "lucide-react";
 import {
   ContentBlock,
   NonProseAction,
@@ -23,6 +23,10 @@ interface ReaderCanvasProps {
   onExplainBlock: (block: ContentBlock) => void;
   onAskBlock: (block: ContentBlock) => void;
   onBookmarkBlock: (chapterIdx: number, blockIdx: number, wordIdx: number, snippet: string) => void;
+  onQuickTextOptions?: () => void;
+  onQuickSoundscape?: () => void;
+  onQuickSleepTimer?: () => void;
+  onQuickVoiceQa?: () => void;
 }
 
 export function ReaderCanvas({
@@ -38,6 +42,10 @@ export function ReaderCanvas({
   onExplainBlock,
   onAskBlock,
   onBookmarkBlock,
+  onQuickTextOptions,
+  onQuickSoundscape,
+  onQuickSleepTimer,
+  onQuickVoiceQa,
 }: ReaderCanvasProps) {
   const activeWordRef = useRef<HTMLSpanElement | null>(null);
   const [rulerTop, setRulerTop] = useState<number>(220);
@@ -139,7 +147,7 @@ export function ReaderCanvas({
             style={{ height: Math.max(0, rulerTop - rulerWindowHeight / 2) }}
           />
           <div
-            className="w-full border-y-2 border-amber-500/60 bg-transparent"
+            className="w-full border-y-2 border-[#FF5A36]/65 bg-transparent"
             style={{ height: rulerWindowHeight }}
           />
           <div className="w-full flex-1 h-screen bg-black/55 backdrop-blur-[1px]" />
@@ -326,7 +334,7 @@ export function ReaderCanvas({
                                 style={
                                   isWordActive
                                     ? {
-                                        backgroundColor: "#D97706",
+                                        backgroundColor: "#FF5A36",
                                         color: "#FFFFFF",
                                       }
                                     : undefined
@@ -387,6 +395,52 @@ export function ReaderCanvas({
             })}
           </section>
         ))}
+      </div>
+      {/* Floating Right-Edge Quick-Access Pills (Text Options, Soundscape, Sleep Timer, Voice Q&A) */}
+      <div className="fixed right-3 bottom-44 z-20 flex flex-col gap-2">
+        {onQuickTextOptions && (
+          <button
+            type="button"
+            onClick={onQuickTextOptions}
+            title="Text Options (Aa)"
+            className="min-w-[44px] min-h-[44px] rounded-2xl border shadow-md flex items-center justify-center backdrop-blur-md hover:border-[#FF5A36]"
+            style={{ backgroundColor: "var(--surface-card)", borderColor: "var(--surface-border)" }}
+          >
+            <Type className="w-4 h-4" />
+          </button>
+        )}
+        {onQuickSoundscape && (
+          <button
+            type="button"
+            onClick={onQuickSoundscape}
+            title="Soundscape Mixer"
+            className="min-w-[44px] min-h-[44px] rounded-2xl border shadow-md flex items-center justify-center backdrop-blur-md hover:border-[#FF5A36]"
+            style={{ backgroundColor: "var(--surface-card)", borderColor: "var(--surface-border)" }}
+          >
+            <Volume2 className="w-4 h-4" />
+          </button>
+        )}
+        {onQuickSleepTimer && (
+          <button
+            type="button"
+            onClick={onQuickSleepTimer}
+            title="Sleep Timer"
+            className="min-w-[44px] min-h-[44px] rounded-2xl border shadow-md flex items-center justify-center backdrop-blur-md hover:border-[#FF5A36]"
+            style={{ backgroundColor: "var(--surface-card)", borderColor: "var(--surface-border)" }}
+          >
+            <Clock className="w-4 h-4" />
+          </button>
+        )}
+        {onQuickVoiceQa && (
+          <button
+            type="button"
+            onClick={onQuickVoiceQa}
+            title="Tap-to-Ask Voice Q&A"
+            className="min-w-[44px] min-h-[44px] rounded-2xl border shadow-md flex items-center justify-center bg-[#FF5A36] text-white"
+          >
+            <Mic className="w-4 h-4" />
+          </button>
+        )}
       </div>
     </main>
   );

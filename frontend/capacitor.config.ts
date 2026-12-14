@@ -2,7 +2,7 @@ import type { CapacitorConfig } from "@capacitor/cli";
 
 const config: CapacitorConfig = {
   appId: "com.tactilereader.app",
-  appName: "FolioWave",
+  appName: "AuraRead",
   webDir: "out",
   server: {
     androidScheme: "https",

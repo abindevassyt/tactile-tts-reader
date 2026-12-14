@@ -7,10 +7,11 @@ import { ambientEngine } from "@/lib/ambientAudio";
 import {
   cacheAudioSegment,
   getCachedAudioSegment,
+  recordWordsRead,
   saveReadingProgress,
 } from "@/lib/storage";
 import {
-  AmbientSoundType,
+  AmbientMixerConfig,
   AudioPlaybackState,
   ContentBlock,
   NonProseAction,
@@ -20,6 +21,7 @@ import {
   SleepTimerMode,
   SmartSkipRules,
   SubScenario,
+  VoiceToneSettings,
 } from "@/types/reader";
 
 export interface FlattenedWord {
@@ -70,16 +72,17 @@ export function useTtsPlayer(
   persona: PersonaMode,
   subScenario: SubScenario,
   voiceId: string | null,
+  tone: VoiceToneSettings,
   speed: number,
   dialogueMode: boolean,
   pronunciationRules: PronunciationRule[],
   blockActions: Record<string, NonProseAction>,
   smartSkip: SmartSkipRules,
-  ambientSound: AmbientSoundType,
-  ambientVolume: number,
+  mixer: AmbientMixerConfig,
   playAmbientWhilePaused: boolean,
   sleepTimer: SleepTimerMode,
-  onSleepTimerDone?: () => void
+  onSleepTimerDone?: () => void,
+  onOralExamPrompt?: (passage: string) => void
 ) {
   const [playbackState, setPlaybackState] = useState<AudioPlaybackState>("IDLE");
   const [activeWordIndex, setActiveWordIndex] = useState<number>(0);
@@ -96,10 +99,16 @@ export function useTtsPlayer(
   const stateRef = useRef<AudioPlaybackState>("IDLE");
   const sessionTokenRef = useRef<number>(0);
   const wakeLockRef = useRef<{ release: () => Promise<void> } | null>(null);
-  const currentQueueIdxRef = useRef<number>(0);
   const currentChapterIdxRef = useRef<number>(0);
   const speedRef = useRef(speed);
   speedRef.current = speed;
+
+  // Unlock Web Audio AudioContext on first user pointerdown gesture (iOS Safari fix)
+  useEffect(() => {
+    const unlock = () => ambientEngine.unlockAudio();
+    window.addEventListener("pointerdown", unlock, { once: true, passive: true });
+    return () => window.removeEventListener("pointerdown", unlock);
+  }, []);
 
   const setCoordinatorState = useCallback(
     (next: AudioPlaybackState) => {
@@ -108,7 +117,7 @@ export function useTtsPlayer(
 
       if (next === "PLAYING") {
         ambientEngine.setSpeechDucking(true);
-        ambientEngine.resumeFromCoordinator(ambientSound, ambientVolume);
+        ambientEngine.resumeFromCoordinator(mixer);
       } else if (next === "PAUSED" || next === "IDLE" || next === "ENDED") {
         ambientEngine.pauseWithFade(playAmbientWhilePaused);
       }
@@ -122,10 +131,10 @@ export function useTtsPlayer(
             : "none";
       }
     },
-    [ambientSound, ambientVolume, playAmbientWhilePaused]
+    [mixer, playAmbientWhilePaused]
   );
 
-  // Screen Wake Lock during active playback
+  // Screen Wake Lock during active karaoke playback
   useEffect(() => {
     const active = playbackState === "PLAYING" || playbackState === "BUFFERING";
     if (active && typeof navigator !== "undefined" && "wakeLock" in navigator) {
@@ -141,7 +150,6 @@ export function useTtsPlayer(
     }
   }, [playbackState]);
 
-  // Flatten all readable blocks & words
   const { flatWords, playableBlocks } = useMemo(() => {
     const words: FlattenedWord[] = [];
     const blocks: {
@@ -157,7 +165,7 @@ export function useTtsPlayer(
     doc.chapters.forEach((ch, cIdx) => {
       ch.blocks.forEach((blk, bIdx) => {
         const action = blockActions[blk.id] ?? blk.non_prose_action;
-        if (blk.type === "table" && smartSkip.skipTables) return;
+        if ((blk.type === "table" || blk.type === "code") && smartSkip.skipTables) return;
         if ((blk.type === "table" || blk.type === "code") && action === "skip") return;
 
         const startWordIdx = globalIdx;
@@ -223,13 +231,16 @@ export function useTtsPlayer(
       startWordIdx: number,
       wordCount: number,
       token: number,
+      progressInDoc: number,
       onComplete: () => void
     ) => {
       const processed = applyRulesClient(text, pronunciationRules);
-      const rate = Math.min(3.5, Math.max(0.5, speedRef.current));
-      const pitch = persona === "storytelling" ? 1.05 : persona === "friendly" ? 1.02 : 1.0;
+      // Kids & Bedtime gradual wind-down near chapter end
+      const bedtimeFactor = subScenario === "kids_bedtime" && progressInDoc > 0.7 ? 0.85 : 1.0;
+      const rate = Math.min(3.5, Math.max(0.5, speedRef.current * bedtimeFactor));
+      const pitch =
+        persona === "storytelling" ? 1.04 : persona === "friendly" ? 1.02 : 1.0;
 
-      // Native Android / iOS Capacitor TTS Engine (fixes WebView silent speechSynthesis)
       if (typeof window !== "undefined" && Capacitor.isNativePlatform()) {
         const estTotalMs = Math.max(400, (wordCount * 340) / rate);
         const startedAt = performance.now();
@@ -249,7 +260,7 @@ export function useTtsPlayer(
               lang: "en-US",
               rate,
               pitch,
-              volume: 1.0,
+              volume: subScenario === "kids_bedtime" && progressInDoc > 0.75 ? 0.75 : 1.0,
               category: "ambient",
             })
           )
@@ -258,7 +269,6 @@ export function useTtsPlayer(
             if (sessionTokenRef.current === token && stateRef.current === "PLAYING") onComplete();
           })
           .catch(() => {
-            // If native TTS engine is missing on this device, keep smooth timed karaoke pacing
             setStatusMessage("Visual pacing (no TTS engine installed on device)");
             const remainingMs = Math.max(250, estTotalMs - (performance.now() - startedAt));
             setTimeout(() => {
@@ -306,7 +316,7 @@ export function useTtsPlayer(
         }
       };
 
-      const estTotalMs = Math.max(400, (wordCount * 340) / speedRef.current);
+      const estTotalMs = Math.max(400, (wordCount * 340) / rate);
       const startedAt = performance.now();
       const tick = () => {
         if (sessionTokenRef.current !== token || stateRef.current !== "PLAYING") return;
@@ -330,7 +340,7 @@ export function useTtsPlayer(
 
       window.speechSynthesis.speak(utter);
     },
-    [persona, pronunciationRules]
+    [persona, pronunciationRules, subScenario]
   );
 
   const playAudioBlobWithTimestamps = useCallback(
@@ -339,7 +349,8 @@ export function useTtsPlayer(
       mime: string,
       timestamps: WordTimestampEvent[],
       startWordIdx: number,
-      token: number
+      token: number,
+      volume = 1.0
     ) =>
       new Promise<void>((resolve) => {
         if (sessionTokenRef.current !== token) return resolve();
@@ -353,6 +364,7 @@ export function useTtsPlayer(
         const audio = audioRef.current || new Audio();
         audioRef.current = audio;
         audio.src = url;
+        audio.volume = volume;
         audio.playbackRate = 1.0;
 
         const syncLoop = () => {
@@ -392,8 +404,8 @@ export function useTtsPlayer(
 
   const buildCacheKey = useCallback(
     (blockId: string, offset: number) =>
-      `${doc?.metadata.id}:${blockId}:${persona}:${subScenario}:${voiceId || "auto"}:${speed}:${dialogueMode}:${smartSkip.skipCitations}:${smartSkip.skipUrls}:${offset}`,
-    [doc?.metadata.id, persona, subScenario, voiceId, speed, dialogueMode, smartSkip]
+      `${doc?.metadata.id}:${blockId}:${persona}:${subScenario}:${voiceId || "auto"}:${tone.pitchOffsetHz}:${speed}:${dialogueMode}:${smartSkip.skipCitations}:${smartSkip.skipUrls}:${smartSkip.skipParentheticals}:${smartSkip.skipMath}:${offset}`,
+    [doc?.metadata.id, persona, subScenario, voiceId, tone.pitchOffsetHz, speed, dialogueMode, smartSkip]
   );
 
   const playBlockAt = useCallback(
@@ -409,7 +421,6 @@ export function useTtsPlayer(
       const item = playableBlocks[blockQueueIdx];
       const { block, startWordIdx, endWordIdx, chapterIndex, blockIndex } = item;
 
-      // Sleep timer: End of Chapter check
       if (
         sleepTimer === "end_of_chapter" &&
         blockQueueIdx > 0 &&
@@ -421,7 +432,21 @@ export function useTtsPlayer(
         return;
       }
 
-      currentQueueIdxRef.current = blockQueueIdx;
+      // Interactive Mock Oral Exam trigger at section transitions
+      if (
+        subScenario === "mock_oral_exam" &&
+        blockQueueIdx > 0 &&
+        block.type === "heading" &&
+        onOralExamPrompt
+      ) {
+        const prevBlock = playableBlocks[blockQueueIdx - 1]?.block;
+        if (prevBlock) {
+          flushAndCancelAudio("PAUSED");
+          onOralExamPrompt(prevBlock.raw_text);
+          return;
+        }
+      }
+
       currentChapterIdxRef.current = chapterIndex;
       setActiveBlockId(block.id);
       setSynthesizingBlockIdx(blockQueueIdx + 1);
@@ -455,6 +480,8 @@ export function useTtsPlayer(
         textToRead = remainingWords || textToRead;
       }
 
+      const progressInDoc = playableBlocks.length > 0 ? blockQueueIdx / playableBlocks.length : 0;
+      const bedtimeVolume = subScenario === "kids_bedtime" && progressInDoc > 0.75 ? 0.72 : 1.0;
       const cacheKey = buildCacheKey(block.id, clampedOffset);
 
       try {
@@ -464,38 +491,46 @@ export function useTtsPlayer(
         if (!chunks) {
           setCoordinatorState("BUFFERING");
           abortRef.current = new AbortController();
-          const timeoutId = setTimeout(() => abortRef.current?.abort(), 3500);
+          const timeoutId = setTimeout(() => abortRef.current?.abort(), 5000);
           let res: Response;
           try {
             res = await fetch(`${getApiBase()}/api/tts/stream`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            signal: abortRef.current.signal,
-            body: JSON.stringify({
-              text: textToRead,
-              persona,
-              sub_scenario: subScenario,
-              voice_id: voiceId,
-              speed,
-              dialogue_mode: dialogueMode,
-              is_heading: block.type === "heading",
-              is_bullet: block.type === "bullet",
-              block_id: block.id,
-              smart_skip: {
-                skip_citations: smartSkip.skipCitations,
-                skip_urls: smartSkip.skipUrls,
-                skip_tables: smartSkip.skipTables,
-              },
-              pronunciation_rules: pronunciationRules.map(
-                ({ pattern, replacement, is_regex, case_sensitive }) => ({
-                  pattern,
-                  replacement,
-                  is_regex,
-                  case_sensitive,
-                })
-              ),
-            }),
-          });
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              signal: abortRef.current.signal,
+              body: JSON.stringify({
+                text: textToRead,
+                persona,
+                sub_scenario: subScenario,
+                voice_id: voiceId,
+                tone: {
+                  warmth: tone.warmth,
+                  pitch_offset_hz: tone.pitchOffsetHz,
+                  enunciation_clarity: tone.enunciationClarity,
+                },
+                speed,
+                dialogue_mode: dialogueMode,
+                is_heading: block.type === "heading",
+                is_bullet: block.type === "bullet",
+                block_id: block.id,
+                smart_skip: {
+                  skip_citations: smartSkip.skipCitations,
+                  skip_urls: smartSkip.skipUrls,
+                  skip_headers_footers: smartSkip.skipHeadersFooters,
+                  skip_tables: smartSkip.skipTables,
+                  skip_parentheticals: smartSkip.skipParentheticals,
+                  skip_math: smartSkip.skipMath,
+                },
+                pronunciation_rules: pronunciationRules.map(
+                  ({ pattern, replacement, is_regex, case_sensitive }) => ({
+                    pattern,
+                    replacement,
+                    is_regex,
+                    case_sensitive,
+                  })
+                ),
+              }),
+            });
           } finally {
             clearTimeout(timeoutId);
           }
@@ -526,7 +561,8 @@ export function useTtsPlayer(
                   evt.mime || "audio/wav",
                   [],
                   actualStartWordIdx,
-                  token
+                  token,
+                  bedtimeVolume
                 );
               } else if (evt.type === "audio" && evt.audio_b64) {
                 setBufferedBlockIdx((prev) => Math.max(prev, blockQueueIdx + 1));
@@ -535,7 +571,8 @@ export function useTtsPlayer(
                   evt.mime || "audio/mpeg",
                   evt.timestamps || [],
                   actualStartWordIdx,
-                  token
+                  token,
+                  bedtimeVolume
                 );
               } else if (evt.type === "fallback_webspeech" && evt.text) {
                 setCoordinatorState("PLAYING");
@@ -545,6 +582,7 @@ export function useTtsPlayer(
                     actualStartWordIdx,
                     blockWordCount - clampedOffset,
                     token,
+                    progressInDoc,
                     resWs
                   )
                 );
@@ -559,7 +597,11 @@ export function useTtsPlayer(
           }
 
           if (sessionTokenRef.current === token) {
-            if (pauseMs > 0) await new Promise((r) => setTimeout(r, pauseMs));
+            recordWordsRead(blockWordCount - clampedOffset, speed);
+            if (pauseMs > 0) {
+              ambientEngine.setSpeechDucking(false); // Swell smoothly during breaks
+              await new Promise((r) => setTimeout(r, pauseMs));
+            }
             if (sessionTokenRef.current === token) {
               playBlockAt(blockQueueIdx + 1, 0, token);
             }
@@ -576,7 +618,8 @@ export function useTtsPlayer(
                 evt.mime || "audio/wav",
                 [],
                 actualStartWordIdx,
-                token
+                token,
+                bedtimeVolume
               );
             } else if (evt.type === "audio" && evt.audio_b64) {
               await playAudioBlobWithTimestamps(
@@ -584,14 +627,19 @@ export function useTtsPlayer(
                 evt.mime || "audio/mpeg",
                 evt.timestamps || [],
                 actualStartWordIdx,
-                token
+                token,
+                bedtimeVolume
               );
             } else if (evt.type === "done") {
               pauseMs = evt.pause_after_ms || 0;
             }
           }
           if (sessionTokenRef.current === token) {
-            if (pauseMs > 0) await new Promise((r) => setTimeout(r, pauseMs));
+            recordWordsRead(blockWordCount - clampedOffset, speed);
+            if (pauseMs > 0) {
+              ambientEngine.setSpeechDucking(false);
+              await new Promise((r) => setTimeout(r, pauseMs));
+            }
             if (sessionTokenRef.current === token) {
               playBlockAt(blockQueueIdx + 1, 0, token);
             }
@@ -604,14 +652,16 @@ export function useTtsPlayer(
           ambientEngine.playSectionChime();
         }
         setCoordinatorState("PLAYING");
-        setStatusMessage("Playing via on-device Web Speech");
+        setStatusMessage("Playing via on-device voice");
         playWithWebSpeechFallback(
           textToRead,
           actualStartWordIdx,
           blockWordCount - clampedOffset,
           token,
+          progressInDoc,
           () => {
             if (sessionTokenRef.current === token) {
+              recordWordsRead(blockWordCount - clampedOffset, speed);
               const pause =
                 persona === "study"
                   ? block.type === "heading"
@@ -635,13 +685,15 @@ export function useTtsPlayer(
       playableBlocks,
       sleepTimer,
       onSleepTimerDone,
+      subScenario,
+      onOralExamPrompt,
       blockActions,
       flatWords,
       buildCacheKey,
       setCoordinatorState,
       persona,
-      subScenario,
       voiceId,
+      tone,
       speed,
       dialogueMode,
       smartSkip,
@@ -674,6 +726,7 @@ export function useTtsPlayer(
   );
 
   const togglePlayPause = useCallback(() => {
+    ambientEngine.unlockAudio();
     if (stateRef.current === "PLAYING" || stateRef.current === "BUFFERING") {
       flushAndCancelAudio("PAUSED");
       setStatusMessage("Paused");
@@ -686,31 +739,28 @@ export function useTtsPlayer(
     (seconds: number) => {
       const wordDelta = Math.round(seconds * 2.6 * speed);
       const target = Math.max(0, Math.min(flatWords.length - 1, activeWordIndex + wordDelta));
-      seekToWord(
-        target,
-        stateRef.current === "PLAYING" || stateRef.current === "BUFFERING"
-      );
+      seekToWord(target, stateRef.current === "PLAYING" || stateRef.current === "BUFFERING");
     },
     [activeWordIndex, flatWords.length, seekToWord, speed]
   );
 
-  // Flush & restart cleanly if voice, scenario, persona, or speed changes mid-playback
-  const prevConfigRef = useRef({ persona, subScenario, voiceId, speed });
+  // Flush & restart cleanly on mid-playback voice/scenario/speed/tone change
+  const prevConfigRef = useRef({ persona, subScenario, voiceId, speed, pitch: tone.pitchOffsetHz });
   useEffect(() => {
     const prev = prevConfigRef.current;
     const changed =
       prev.persona !== persona ||
       prev.subScenario !== subScenario ||
       prev.voiceId !== voiceId ||
-      prev.speed !== speed;
-    prevConfigRef.current = { persona, subScenario, voiceId, speed };
+      prev.speed !== speed ||
+      prev.pitch !== tone.pitchOffsetHz;
+    prevConfigRef.current = { persona, subScenario, voiceId, speed, pitch: tone.pitchOffsetHz };
 
     if (changed && (stateRef.current === "PLAYING" || stateRef.current === "BUFFERING")) {
       seekToWord(activeWordIndex, true);
     }
-  }, [persona, subScenario, voiceId, speed, activeWordIndex, seekToWord]);
+  }, [persona, subScenario, voiceId, speed, tone.pitchOffsetHz, activeWordIndex, seekToWord]);
 
-  // Pause on tab hidden / blur if user leaves tab
   useEffect(() => {
     const onVisibility = () => {
       if (document.hidden && (stateRef.current === "PLAYING" || stateRef.current === "BUFFERING")) {
@@ -722,12 +772,11 @@ export function useTtsPlayer(
     return () => document.removeEventListener("visibilitychange", onVisibility);
   }, [flushAndCancelAudio]);
 
-  // Media Session API for lock-screen & Bluetooth controls
   useEffect(() => {
     if (typeof navigator === "undefined" || !("mediaSession" in navigator) || !doc) return;
     navigator.mediaSession.metadata = new MediaMetadata({
       title: doc.metadata.title,
-      artist: doc.metadata.author || "Tactile Reader",
+      artist: doc.metadata.author || "AuraRead v2.0",
       album: subScenario.replace(/_/g, " "),
     });
     navigator.mediaSession.setActionHandler("play", () => seekToWord(activeWordIndex, true));
@@ -736,14 +785,26 @@ export function useTtsPlayer(
     navigator.mediaSession.setActionHandler("seekforward", () => skipSeconds(15));
   }, [doc, subScenario, activeWordIndex, seekToWord, flushAndCancelAudio, skipSeconds]);
 
-  // Timed Sleep Timer (15m / 30m with 30s fade-out)
+  // Timed Sleep Timer (15m / 30m / 45m with 30s gradual fade-out)
   useEffect(() => {
-    if (sleepTimer !== "15m" && sleepTimer !== "30m") return;
-    const totalMs = sleepTimer === "15m" ? 15 * 60_000 : 30 * 60_000;
+    if (sleepTimer !== "15m" && sleepTimer !== "30m" && sleepTimer !== "45m") return;
+    const mins = sleepTimer === "15m" ? 15 : sleepTimer === "30m" ? 30 : 45;
+    const totalMs = mins * 60_000;
     const fadeDelay = Math.max(1000, totalMs - 30_000);
 
     const fadeTimer = setTimeout(() => {
       ambientEngine.fadeOutOverSeconds(30);
+      if (audioRef.current) {
+        const startVol = audioRef.current.volume;
+        const step = startVol / 30;
+        const iv = setInterval(() => {
+          if (!audioRef.current || audioRef.current.volume <= step) {
+            clearInterval(iv);
+          } else {
+            audioRef.current.volume = Math.max(0, audioRef.current.volume - step);
+          }
+        }, 1000);
+      }
     }, fadeDelay);
 
     const stopTimer = setTimeout(() => {

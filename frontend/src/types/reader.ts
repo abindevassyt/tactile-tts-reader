@@ -9,12 +9,14 @@ export type BlockType =
 
 export type NonProseAction = "read" | "skip" | "summarize";
 export type PersonaMode = "study" | "storytelling" | "friendly";
+export type AppTab = "library" | "reader" | "translate" | "scenarios" | "settings";
 
 export type SubScenario =
   // Study
   | "classroom_lecture"
   | "two_host_debate"
   | "short_bullets"
+  | "mock_oral_exam"
   | "exam_cram"
   // Friendly
   | "life_advice"
@@ -29,25 +31,27 @@ export type SubScenario =
 
 export type AudioPlaybackState = "IDLE" | "BUFFERING" | "PLAYING" | "PAUSED" | "ENDED";
 
-export type SurfaceTheme = "warm-paper" | "pastel-blue" | "high-contrast-dark" | "oled-black";
+export type SurfaceTheme =
+  | "warm-paper"
+  | "pastel-blue"
+  | "high-contrast-dark"
+  | "oled-black"
+  | "sepia"
+  | "irlen-green";
+
 export type FontChoice = "lexend" | "dyslexic" | "sans" | "serif";
 
-export type BuiltinAmbientId =
-  | "none"
-  | "library"
-  | "lofi"
-  | "rain"
-  | "fireplace"
-  | "train"
-  | "thunderstorm"
-  | "thriller"
-  | "coffee"
-  | "forest"
-  | "alpha";
+export type MusicTrackId = "none" | "lofi" | "piano";
+export type EnvTrackId = "none" | "rain" | "fireplace" | "train" | "thunderstorm" | "coffee" | "forest" | "thriller" | `custom:${string}`;
+export type FocusFreqId = "none" | "alpha40" | "theta";
 
-export type AmbientSoundType = BuiltinAmbientId | `custom:${string}`;
+export type SleepTimerMode = "off" | "15m" | "30m" | "45m" | "end_of_chapter";
 
-export type SleepTimerMode = "off" | "15m" | "30m" | "end_of_chapter";
+export interface VoiceToneSettings {
+  warmth: number; // 0..1
+  pitchOffsetHz: number; // -15..15
+  enunciationClarity: number; // 0..1
+}
 
 export interface VoiceProfile {
   id: string;
@@ -59,11 +63,13 @@ export interface VoiceProfile {
   provider: string;
   provider_voice_id: string;
   description: string;
+  is_custom_clone?: boolean;
 }
 
 export interface CustomSoundscape {
   id: string;
   name: string;
+  defaultScenario?: SubScenario;
   mimeType: string;
   dataUrl: string;
   createdAt: string;
@@ -72,7 +78,10 @@ export interface CustomSoundscape {
 export interface SmartSkipRules {
   skipCitations: boolean;
   skipUrls: boolean;
+  skipHeadersFooters: boolean;
   skipTables: boolean;
+  skipParentheticals: boolean;
+  skipMath: boolean;
 }
 
 export interface WordToken {
@@ -121,6 +130,7 @@ export interface DocumentMetadata {
   estimated_minutes: number;
   ocr_used: boolean;
   cleaned_noise_count: number;
+  persona?: PersonaMode;
 }
 
 export interface ParsedDocument {
@@ -148,6 +158,15 @@ export interface AudioBookmark {
   snippet: string;
 }
 
+export interface AmbientMixerConfig {
+  musicTrack: MusicTrackId;
+  musicVolume: number;
+  envTrack: EnvTrackId;
+  envVolume: number;
+  focusTrack: FocusFreqId;
+  focusVolume: number;
+}
+
 export interface ReaderSettings {
   theme: SurfaceTheme;
   font: FontChoice;
@@ -155,16 +174,19 @@ export interface ReaderSettings {
   lineHeight: number;
   letterSpacing: number;
   readingRuler: boolean;
-  rulerLines: 2 | 3 | 4;
+  rulerLines: 1 | 2 | 3;
   dialogueMode: boolean;
-  ambientSound: AmbientSoundType;
-  ambientVolume: number;
+  childYouthMode: boolean;
+  mixer: AmbientMixerConfig;
   playAmbientWhilePaused: boolean;
   nonProseDefault: NonProseAction;
   subScenario: SubScenario;
   selectedVoiceId: string | null;
+  tone: VoiceToneSettings;
   smartSkip: SmartSkipRules;
   sleepTimer: SleepTimerMode;
+  shadowMode: boolean;
+  targetLang: string;
 }
 
 export interface ReadingProgress {
@@ -173,4 +195,12 @@ export interface ReadingProgress {
   blockIndex: number;
   wordIndex: number;
   updatedAt: string;
+}
+
+export interface ListeningAnalytics {
+  streakDays: number;
+  lastActiveDate: string;
+  wordsRead: number;
+  minutesSaved: number;
+  sessionsCompleted: number;
 }

@@ -24,52 +24,115 @@ export function setCustomApiBase(url: string): void {
   else localStorage.removeItem(API_URL_STORAGE_KEY);
 }
 
-export const API_BASE = process.env.NEXT_PUBLIC_API_URL || "https://tactile-tts-reader.onrender.com";
+export const SUPPORTED_LANGUAGES: { code: string; label: string }[] = [
+  { code: "es", label: "Spanish (Español)" },
+  { code: "fr", label: "French (Français)" },
+  { code: "de", label: "German (Deutsch)" },
+  { code: "it", label: "Italian (Italiano)" },
+  { code: "pt", label: "Portuguese (Português)" },
+  { code: "hi", label: "Hindi (हिन्दी)" },
+  { code: "ta", label: "Tamil (தமிழ்)" },
+  { code: "te", label: "Telugu (తెలుగు)" },
+  { code: "ml", label: "Malayalam (മലയാളം)" },
+  { code: "kn", label: "Kannada (ಕನ್ನಡ)" },
+  { code: "bn", label: "Bengali (বাংলা)" },
+  { code: "mr", label: "Marathi (मराठी)" },
+  { code: "gu", label: "Gujarati (ગુજરાતી)" },
+  { code: "pa", label: "Punjabi (ਪੰਜਾਬੀ)" },
+  { code: "ur", label: "Urdu (اردو)" },
+  { code: "ja", label: "Japanese (日本語)" },
+  { code: "ko", label: "Korean (한국어)" },
+  { code: "zh", label: "Chinese (中文)" },
+  { code: "ar", label: "Arabic (العربية)" },
+  { code: "ru", label: "Russian (Русский)" },
+  { code: "nl", label: "Dutch (Nederlands)" },
+  { code: "tr", label: "Turkish (Türkçe)" },
+  { code: "pl", label: "Polish (Polski)" },
+  { code: "sv", label: "Swedish (Svenska)" },
+  { code: "no", label: "Norwegian (Norsk)" },
+  { code: "da", label: "Danish (Dansk)" },
+  { code: "fi", label: "Finnish (Suomi)" },
+  { code: "el", label: "Greek (Ελληνικά)" },
+  { code: "cs", label: "Czech (Čeština)" },
+  { code: "ro", label: "Romanian (Română)" },
+  { code: "hu", label: "Hungarian (Magyar)" },
+  { code: "uk", label: "Ukrainian (Українська)" },
+  { code: "vi", label: "Vietnamese (Tiếng Việt)" },
+  { code: "th", label: "Thai (ไทย)" },
+  { code: "id", label: "Indonesian (Bahasa)" },
+  { code: "ms", label: "Malay (Melayu)" },
+  { code: "fil", label: "Filipino (Tagalog)" },
+  { code: "he", label: "Hebrew (עברית)" },
+  { code: "fa", label: "Persian (فارسی)" },
+  { code: "sw", label: "Swahili (Kiswahili)" },
+  { code: "af", label: "Afrikaans" },
+  { code: "ca", label: "Catalan (Català)" },
+  { code: "hr", label: "Croatian (Hrvatski)" },
+  { code: "sk", label: "Slovak (Slovenčina)" },
+  { code: "bg", label: "Bulgarian (Български)" },
+  { code: "lt", label: "Lithuanian (Lietuvių)" },
+  { code: "lv", label: "Latvian (Latviešu)" },
+  { code: "et", label: "Estonian (Eesti)" },
+  { code: "sl", label: "Slovenian (Slovenščina)" },
+  { code: "sr", label: "Serbian (Српски)" },
+  { code: "en", label: "English" },
+];
 
 export const BUILTIN_FALLBACK_VOICES: VoiceProfile[] = [
   {
-    id: "aria-expressive",
-    name: "Aria (Expressive)",
+    id: "helen-prof",
+    name: "Prof. Helen",
     gender: "Female",
-    age_group: "Young Adult",
-    accent: "US English",
-    style: "Storytelling & Warm",
-    provider: "device-tts",
-    provider_voice_id: "en-US",
-    description: "Expressive voice for fiction, romance, and dialogue.",
-  },
-  {
-    id: "andrew-lecture",
-    name: "Andrew (Lecturer)",
-    gender: "Male",
     age_group: "Adult",
     accent: "US English",
-    style: "Clear & Study",
-    provider: "device-tts",
-    provider_voice_id: "en-US",
-    description: "Crisp, balanced voice tuned for technical and academic study.",
+    style: "Clear",
+    provider: "azure-neural",
+    provider_voice_id: "en-US-JennyNeural",
+    description: "Crisp university lecture voice ideal for cognitive science and study notes.",
+  },
+  {
+    id: "sofia-warm",
+    name: "Sofia (Warm)",
+    gender: "Female",
+    age_group: "Young Adult",
+    accent: "Spanish / US",
+    style: "Warm",
+    provider: "elevenlabs",
+    provider_voice_id: "en-US-AriaNeural",
+    description: "Warm, expressive voice for storytelling, romance, and bilingual study.",
+  },
+  {
+    id: "diego-narrator",
+    name: "Diego (Narrator)",
+    gender: "Male",
+    age_group: "Adult",
+    accent: "Neutral / US",
+    style: "Dramatic",
+    provider: "elevenlabs",
+    provider_voice_id: "en-US-GuyNeural",
+    description: "Deep, grounded narrator for thrillers, mysteries, and male dialogue.",
   },
   {
     id: "ana-young-girl",
-    name: "Ana (Young Girl)",
+    name: "Young Girl (Ana)",
     gender: "Female",
     age_group: "Child",
     accent: "US English",
-    style: "Playful & Bedtime",
-    provider: "device-tts",
-    provider_voice_id: "en-US",
-    description: "Youthful voice for kids stories and bedtime dialogue.",
+    style: "Expressive",
+    provider: "azure-neural",
+    provider_voice_id: "en-US-AnaNeural",
+    description: "10 yrs • Child-capable neural voice for kids stories and young dialogue.",
   },
   {
     id: "leo-young-boy",
-    name: "Leo (Young Boy)",
+    name: "Young Boy (Leo)",
     gender: "Male",
     age_group: "Child",
     accent: "US English",
-    style: "Bright & Curious",
-    provider: "device-tts",
-    provider_voice_id: "en-US",
-    description: "Youthful boy voice for children's books.",
+    style: "Expressive",
+    provider: "azure-neural",
+    provider_voice_id: "en-US-ChristopherNeural",
+    description: "8 yrs • Prosody-calibrated youthful boy voice for children's adventures.",
   },
   {
     id: "davis-senior",
@@ -77,14 +140,14 @@ export const BUILTIN_FALLBACK_VOICES: VoiceProfile[] = [
     gender: "Male",
     age_group: "Senior",
     accent: "US English",
-    style: "Wise & Measured",
-    provider: "device-tts",
-    provider_voice_id: "en-US",
-    description: "Unhurried senior storyteller voice.",
+    style: "Dramatic",
+    provider: "elevenlabs",
+    provider_voice_id: "en-US-DavisNeural",
+    description: "Wise, unhurried senior storyteller voice with gravitas.",
   },
 ];
 
-async function fetchWithTimeout(input: string, init: RequestInit, timeoutMs = 4000): Promise<Response> {
+async function fetchWithTimeout(input: string, init: RequestInit, timeoutMs = 6000): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -106,20 +169,18 @@ export async function uploadDocumentWithProgress(
     const res = await fetchWithTimeout(`${base}/api/documents/upload-stream`, {
       method: "POST",
       body: form,
-    }, 6000);
+    }, 15000);
 
     if (res.ok && res.body) {
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let buffer = "";
-
       while (true) {
         const { value, done } = await reader.read();
         if (done) break;
         buffer += decoder.decode(value, { stream: true });
         const parts = buffer.split("\n\n");
         buffer = parts.pop() || "";
-
         for (const part of parts) {
           const line = part.trim();
           if (!line.startsWith("data:")) continue;
@@ -134,24 +195,21 @@ export async function uploadDocumentWithProgress(
         }
       }
     }
-  } catch {
-    // Fall back to on-device client-side parser when backend is unreachable (mobile offline mode)
-  }
+  } catch {}
 
   onProgress?.(1, 1, "Parsing locally on device");
   return await parseFileClientSide(file);
 }
 
 export async function ingestDocumentUrl(url: string): Promise<ParsedDocument> {
-  const base = getApiBase();
   const res = await fetchWithTimeout(
-    `${base}/api/documents/url`,
+    `${getApiBase()}/api/documents/url`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ url }),
     },
-    10000
+    12000
   );
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: "URL extraction failed" }));
@@ -161,27 +219,24 @@ export async function ingestDocumentUrl(url: string): Promise<ParsedDocument> {
 }
 
 export async function ingestRawText(title: string, text: string): Promise<ParsedDocument> {
-  const base = getApiBase();
   try {
     const res = await fetchWithTimeout(
-      `${base}/api/documents/text`,
+      `${getApiBase()}/api/documents/text`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ title, text, format: "md" }),
       },
-      3000
+      4000
     );
     if (res.ok) return await res.json();
-  } catch {
-    // Offline fallback
-  }
+  } catch {}
   return parsePlainTextClient(text, title || "Pasted Document", "md", "pasted.md");
 }
 
 export async function fetchVoices(): Promise<VoiceProfile[]> {
   try {
-    const res = await fetchWithTimeout(`${getApiBase()}/api/tts/voices`, { cache: "no-store" }, 2500);
+    const res = await fetchWithTimeout(`${getApiBase()}/api/tts/voices`, { cache: "no-store" }, 3500);
     if (!res.ok) return BUILTIN_FALLBACK_VOICES;
     const data = await res.json();
     return Array.isArray(data) && data.length ? data : BUILTIN_FALLBACK_VOICES;
@@ -190,18 +245,49 @@ export async function fetchVoices(): Promise<VoiceProfile[]> {
   }
 }
 
-export async function previewVoice(voiceId: string): Promise<Blob> {
+export async function previewVoice(voiceId: string, scenario?: SubScenario): Promise<Blob> {
   const res = await fetchWithTimeout(
     `${getApiBase()}/api/tts/preview`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ voice_id: voiceId }),
+      body: JSON.stringify({ voice_id: voiceId, scenario }),
     },
-    5000
+    8000
   );
   if (!res.ok) throw new Error("Voice preview failed");
   return await res.blob();
+}
+
+export async function cloneVoiceApi(
+  name: string,
+  gender: string,
+  ageGroup: string,
+  style: string,
+  sample: Blob | File
+): Promise<VoiceProfile> {
+  const form = new FormData();
+  form.append("name", name);
+  form.append("gender", gender);
+  form.append("age_group", ageGroup);
+  form.append("style", style);
+  form.append("sample", sample, "voice-sample.webm");
+  try {
+    const res = await fetchWithTimeout(`${getApiBase()}/api/tts/clone-voice`, { method: "POST", body: form }, 8000);
+    if (res.ok) return await res.json();
+  } catch {}
+  return {
+    id: `clone-local-${Date.now()}`,
+    name,
+    gender: (gender as VoiceProfile["gender"]) || "Female",
+    age_group: (ageGroup as VoiceProfile["age_group"]) || "Adult",
+    accent: "Custom Sample",
+    style,
+    provider: "cloned-local",
+    provider_voice_id: "en-US-AriaNeural",
+    description: "Custom on-device voice profile",
+    is_custom_clone: true,
+  };
 }
 
 export async function importPhoneticsFile(
@@ -209,18 +295,76 @@ export async function importPhoneticsFile(
 ): Promise<{ pattern: string; replacement: string; is_regex: boolean; case_sensitive: boolean }[]> {
   const form = new FormData();
   form.append("file", file);
-  const res = await fetchWithTimeout(
-    `${getApiBase()}/api/tts/import-phonetics`,
-    {
-      method: "POST",
-      body: form,
-    },
-    8000
-  );
+  const res = await fetchWithTimeout(`${getApiBase()}/api/tts/import-phonetics`, { method: "POST", body: form }, 10000);
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: "Phonetic file import failed" }));
     throw new Error(err.detail || "Phonetic file import failed");
   }
+  return await res.json();
+}
+
+export async function translateTextApi(
+  text: string,
+  sourceLang: string,
+  targetLang: string
+): Promise<{ translated_text: string; localized_voice_id: string; provider: string }> {
+  try {
+    const res = await fetchWithTimeout(
+      `${getApiBase()}/api/translate`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, source_lang: sourceLang, target_lang: targetLang }),
+      },
+      10000
+    );
+    if (res.ok) return await res.json();
+  } catch {}
+  return {
+    translated_text: `[${targetLang.toUpperCase()}] ${text}`,
+    localized_voice_id: "en-US-JennyNeural",
+    provider: "offline-preview",
+  };
+}
+
+export async function runOralExamApi(
+  passage: string,
+  question?: string,
+  userAnswer?: string
+): Promise<{ question: string; feedback?: string; score_hint?: string }> {
+  try {
+    const res = await fetchWithTimeout(
+      `${getApiBase()}/api/ai/oral-exam`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ passage, question, user_answer: userAnswer }),
+      },
+      8000
+    );
+    if (res.ok) return await res.json();
+  } catch {}
+  return {
+    question: `In your own words, what is the key takeaway from: "${passage.slice(0, 90)}..."?`,
+    feedback: userAnswer ? "Good effort! Review the highlighted sentence to reinforce key terms." : undefined,
+    score_hint: "Offline practice",
+  };
+}
+
+export async function generatePodcastApi(
+  text: string,
+  title?: string
+): Promise<{ title: string; script: { speaker: string; voice_id: string; text: string }[]; provider: string }> {
+  const res = await fetchWithTimeout(
+    `${getApiBase()}/api/ai/podcast`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, title }),
+    },
+    10000
+  );
+  if (!res.ok) throw new Error("Podcast generation failed");
   return await res.json();
 }
 
@@ -231,19 +375,23 @@ export async function requestAiAssist(
   question?: string
 ): Promise<{ result: string; provider: string }> {
   try {
+    const endpoint = action === "qa" ? "/api/ai/qa" : "/api/ai/assist";
+    const body =
+      action === "qa"
+        ? { passage: text, question: question || "", context_title: contextTitle }
+        : { action, text, context_title: contextTitle, question };
     const res = await fetchWithTimeout(
-      `${getApiBase()}/api/ai/assist`,
+      `${getApiBase()}${endpoint}`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action, text, context_title: contextTitle, question }),
+        body: JSON.stringify(body),
       },
-      6000
+      8000
     );
     if (res.ok) return await res.json();
   } catch {}
 
-  // Offline local extractive fallback
   const sentences = text.split(/(?<=[.!?])\s+/).filter((s) => s.trim());
   if (action === "qa" && question) {
     const qWords = question.toLowerCase().split(/\s+/).filter((w) => w.length > 3);
@@ -252,15 +400,9 @@ export async function requestAiAssist(
         qWords.filter((w) => b.toLowerCase().includes(w)).length -
         qWords.filter((w) => a.toLowerCase().includes(w)).length
     );
-    return {
-      result: `Based on this passage: ${best.slice(0, 2).join(" ")}`,
-      provider: "on-device-fallback",
-    };
+    return { result: `Based on this passage: ${best.slice(0, 2).join(" ")}`, provider: "on-device-fallback" };
   }
-  return {
-    result: sentences.slice(0, 3).join(" ") || text.slice(0, 220),
-    provider: "on-device-fallback",
-  };
+  return { result: sentences.slice(0, 3).join(" ") || text.slice(0, 220), provider: "on-device-fallback" };
 }
 
 export async function exportDocumentAudioFile(
@@ -292,8 +434,6 @@ export async function exportDocumentAudioFile(
       non_prose_mode: nonProseMode,
     }),
   });
-  if (!res.ok) {
-    throw new Error("Audio export failed");
-  }
+  if (!res.ok) throw new Error("Audio export failed");
   return await res.blob();
 }

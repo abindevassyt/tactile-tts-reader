@@ -121,3 +121,41 @@ def test_import_phonetics_pdf_and_csv():
     assert res_csv.status_code == 200
     assert res_csv.json()[0]["pattern"] == "NGINX"
     assert res_csv.json()[0]["replacement"] == "Engine X"
+
+
+def test_v2_nlp_cast_translate_podcast_oral_exam_and_clone():
+    # 1. Semantic Multi-Voice Auto-Casting
+    cast = client.post(
+        "/api/nlp/cast-dialogue",
+        json={"text": 'Once upon a time. "Where is my teddy?" asked Leo. *He wondered quietly.*', "sub_scenario": "kids_bedtime"},
+    )
+    assert cast.status_code == 200
+    tags = [s["tag"] for s in cast.json()["segments"]]
+    assert "Narrator" in tags and "Child Dialogue" in tags and "Inner Monologue" in tags
+
+    # 2. Languages (50+) & Translate
+    langs = client.get("/api/languages")
+    assert langs.status_code == 200 and langs.json()["count"] >= 50
+    tr = client.post("/api/translate", json={"text": "Hello world", "source_lang": "en", "target_lang": "es"})
+    assert tr.status_code == 200 and "localized_voice_id" in tr.json()
+
+    # 3. Podcast & Oral Exam & Voice QA
+    pod = client.post("/api/ai/podcast", json={"text": "Working memory holds seven items. Chunking improves recall."})
+    assert pod.status_code == 200 and len(pod.json()["script"]) >= 2
+
+    exam = client.post(
+        "/api/ai/oral-exam",
+        json={"passage": "Working memory holds seven items.", "user_answer": "Working memory holds seven items"},
+    )
+    assert exam.status_code == 200 and exam.json()["feedback"]
+
+    qa = client.post("/api/ai/qa", json={"passage": "Miller's law states seven items.", "question": "What does Miller's law state?"})
+    assert qa.status_code == 200 and "seven" in qa.json()["result"].lower()
+
+    # 4. Custom Voice Clone
+    cl = client.post(
+        "/api/tts/clone-voice",
+        data={"name": "Mom Voice", "gender": "Female", "age_group": "Adult", "style": "Warm"},
+        files={"sample": ("sample.webm", b"fake-audio-bytes", "audio/webm")},
+    )
+    assert cl.status_code == 200 and cl.json()["is_custom_clone"] is True

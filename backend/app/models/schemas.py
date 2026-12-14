@@ -30,6 +30,7 @@ class SubScenario(str, Enum):
     CLASSROOM_LECTURE = "classroom_lecture"
     TWO_HOST_DEBATE = "two_host_debate"
     SHORT_BULLETS = "short_bullets"
+    MOCK_ORAL_EXAM = "mock_oral_exam"
     EXAM_CRAM = "exam_cram"
     # Friendly
     LIFE_ADVICE = "life_advice"
@@ -50,17 +51,27 @@ class VoiceProfile(BaseModel):
     age_group: Literal["Child", "Young Adult", "Adult", "Senior"]
     accent: str
     style: str
-    provider: Literal["azure-neural", "elevenlabs", "edge-neural"]
+    provider: Literal["azure-neural", "elevenlabs", "edge-neural", "cloned-local"]
     provider_voice_id: str
     pitch: str = "+0Hz"
     rate_offset: int = 0
     description: str = ""
+    is_custom_clone: bool = False
+
+
+class VoiceToneSettings(BaseModel):
+    warmth: float = Field(default=0.5, ge=0.0, le=1.0)
+    pitch_offset_hz: int = Field(default=0, ge=-15, le=15)
+    enunciation_clarity: float = Field(default=0.7, ge=0.0, le=1.0)
 
 
 class SmartSkipRules(BaseModel):
     skip_citations: bool = False
     skip_urls: bool = False
+    skip_headers_footers: bool = True
     skip_tables: bool = False
+    skip_parentheticals: bool = False
+    skip_math: bool = False
 
 
 class WordToken(BaseModel):
@@ -139,6 +150,8 @@ class TTSStreamRequest(BaseModel):
     persona: PersonaMode = PersonaMode.STUDY
     sub_scenario: Optional[SubScenario] = None
     voice_id: Optional[str] = None
+    target_lang: Optional[str] = None
+    tone: VoiceToneSettings = Field(default_factory=VoiceToneSettings)
     speed: float = Field(default=1.0, ge=0.5, le=3.5)
     dialogue_mode: bool = True
     is_heading: bool = False
@@ -150,7 +163,8 @@ class TTSStreamRequest(BaseModel):
 
 class VoicePreviewRequest(BaseModel):
     voice_id: str
-    text: str = "Hello! This is a preview of my voice inside Tactile Reader."
+    scenario: Optional[SubScenario] = None
+    text: str = "Hello! Welcome to AuraRead, where your documents come alive."
 
 
 class WordTimestamp(BaseModel):
@@ -179,6 +193,65 @@ class AIAssistResponse(BaseModel):
     action: str
     result: str
     provider: str
+
+
+class CastSegment(BaseModel):
+    text: str
+    tag: Literal["Narrator", "Character A", "Child Dialogue", "Inner Monologue"]
+    assigned_voice_id: str
+    assigned_voice_name: str
+
+
+class CastDialogueRequest(BaseModel):
+    text: str
+    sub_scenario: Optional[SubScenario] = None
+
+
+class CastDialogueResponse(BaseModel):
+    segments: List[CastSegment]
+
+
+class TranslateRequest(BaseModel):
+    text: str
+    source_lang: str = "en"
+    target_lang: str = "es"
+
+
+class TranslateResponse(BaseModel):
+    source_lang: str
+    target_lang: str
+    translated_text: str
+    localized_voice_id: str
+    provider: str
+
+
+class PodcastRequest(BaseModel):
+    text: str
+    title: Optional[str] = None
+
+
+class PodcastLine(BaseModel):
+    speaker: Literal["Host A", "Host B"]
+    voice_id: str
+    text: str
+
+
+class PodcastResponse(BaseModel):
+    title: str
+    script: List[PodcastLine]
+    provider: str
+
+
+class OralExamRequest(BaseModel):
+    passage: str
+    user_answer: Optional[str] = None
+    question: Optional[str] = None
+
+
+class OralExamResponse(BaseModel):
+    question: str
+    feedback: Optional[str] = None
+    score_hint: Optional[str] = None
 
 
 class ExportAudioRequest(BaseModel):
